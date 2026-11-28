@@ -70,6 +70,16 @@ const MOCK = {
     //    ⚠️ 桩数据必须**仿真**：字段名/口径都照 logweb 的 visionState() 来，
     //       否则预览里那张卡渲染不出来，theme-audit / btn-probe 就成了"盲区"。
     vision: { used: 312, cached: 58, seen: 400, miss: 4, limit: 800 },
+    // 🆕 2026-11-28：概览页新增的「最近消息 / 运行状态」两块要用到的桩数据
+    //    （字段照 logweb 的 recentEvents() / diskState() 来，别自创字段名）
+    events: [
+      { t: 'GROUP_MESSAGE_CREATE', time: '18:08:55', who: '阿伟', text: '这个链接能解析吗，抖音的', kind: 'group' },
+      { t: 'GROUP_MESSAGE_CREATE', time: '18:10:02', who: '路人甲', text: '今天的天气真好啊，适合出去走走', kind: 'group' },
+      { t: 'GROUP_MESSAGE_CREATE', time: '18:11:40', who: '小美', text: '(动图)', kind: 'group' },
+      { t: 'GROUP_MESSAGE_CREATE', time: '18:12:03', who: '阿伟', text: '鱼你今天吃什么了', kind: 'group' },
+      { t: 'GROUP_MESSAGE_CREATE', time: '18:13:11', who: '主人', text: '试一下新的人设看看', kind: 'private' },
+    ],
+    disk: { pct: 41, usedGB: 9.8, totalGB: 24, logMB: 88, logOldest: '2026-11-02', warn: false },
     settings: {
       aiApiKey:   { label: 'AI 密钥', value: 'sk-abc…(只显示前后几位)…8f21', secret: true },
       budgetDaily:{ label: '每日金额上限（元）', value: 3, min: 0.1, max: 1000 },
@@ -78,6 +88,22 @@ const MOCK = {
       // 🆕 2026-10-11：识图上限（面板可改项）
       visionDaily:{ label: '每天识图上限（张）', value: 800, min: 1, max: 100000, int: true },
       personaText:{ label: '人设（system 提示词）', value: '你叫巧克力，是一只甜系傲娇的猫娘……（这行只是打样的占位文本）' },
+      // 🆕 2026-11-28：补齐真实存在的下拉与概率项（设置页现在是"全部平铺 + 搜索"，
+      //   桩数据缺项就没法验"搜得到 / 滑得动 / 下拉能选"）
+      aiModel: { label: '对话模型（改完需重启）', value: 'deepseek-flash',
+        options: [{ value: 'deepseek-flash', label: 'V4.1 Flash（推荐：便宜、能识图）' },
+                  { value: 'deepseek-v4-pro', label: 'V4-Pro（贵约 3.4 倍、纯文本，不能识图）' }],
+        note: '改完先点这一行的「保存」，再点「重启机器人」才生效。' },
+      aiEffort: { label: '思考强度（改完需重启）', value: 'high',
+        options: [{ value: 'off', label: '关' }, { value: 'low', label: '低' },
+                  { value: 'high', label: '高' }, { value: 'max', label: '最高' }],
+        note: '越高越费；「关」= 完全不思考（也不发 effort）。' },
+      imglibChance:{ label: '主动配图概率', value: 0.33, min: 0, max: 1 },
+      interjectChance:{ label: '主动接话概率', value: 0.08, min: 0, max: 1 },
+      submitEnabled:{ label: '投稿开关（#tg）', value: 1, options: [{ value: 0, label: '关' }, { value: 1, label: '开' }] },
+      linkParseEnabled:{ label: '链接解析', value: 1, options: [{ value: 0, label: '关' }, { value: 1, label: '开' }] },
+      submitCooldownMin:{ label: '投稿冷却（分钟）', value: 30, min: 0, max: 10080, int: true },
+      imgCooldownSec:{ label: '要图冷却（秒）', value: 60, min: 0, max: 86400, int: true },
     },
     convos: [
       { scope: 'group:123456789', kind: 'group', groupName: '摸鱼小分队', groupNo: '998877', realId: 'A1B2C3D4E5',
@@ -93,6 +119,39 @@ const MOCK = {
         who: '主人', time: '18:13:11', text: '试一下新的人设看看',
         decision: '回了：主人身份', replies: ['喵呜！主人说什么都对~', '哼哼~ 这次就勉为其难夸你一下'] },
     ],
+  },
+  // 🆕 2026-11-28：图库页的桩数据（不桩的话 file:// 下 /api/imglib 直接 Failed to fetch，
+  //   整个网格变成一行报错，等于没验版式）
+  '/api/imglib': {
+    ok: true,
+    status: { pending: 3, approved: 12, rejected: 1, total: 16, maxMB: 8, maxItems: 400 },
+    items: [
+      { id: 'a1', desc: '海边背影，慢动作', status: 'approved', bytes: 184320, used: 6 },
+      { id: 'a2', desc: '小猫翻肚皮', status: 'approved', bytes: 96256, used: 3 },
+      { id: 'a3', desc: '深夜书桌与台灯', status: 'approved', bytes: 143360, used: 2 },
+      { id: 'a4', desc: '雨天车窗水珠', status: 'pending', bytes: 121600, used: 0 },
+      { id: 'a5', desc: '鱼尾摆动循环', status: 'pending', bytes: 254976, used: 0 },
+      { id: 'a6', desc: '群友截图，聊天记录', status: 'rejected', bytes: 78848, used: 0 },
+      { id: 'a7', desc: '鲸鱼贴纸，蓝色', status: 'approved', bytes: 51200, used: 9 },
+      { id: 'a8', desc: '夜空与烟花', status: 'approved', bytes: 168960, used: 1 }
+    ]
+  },
+  // 🆕 2026-11-28：直发页（群列表 / 最近发送）也桩住，否则 file:// 下一页空白 + 骨架不收敛
+  '/api/panel-groups': {
+    ok: true, all: false, days: 7,
+    groups: [
+      { openid: 'g1', name: '摸鱼小分队', lastSeen: Date.now() },
+      { openid: 'g2', name: '测试群', lastSeen: Date.now() },
+      { openid: 'g3', name: '临时群', lastSeen: 0 }
+    ]
+  },
+  '/api/panel-sent': {
+    ok: true,
+    items: [
+      { id: 's1', name: '摸鱼小分队', ts: Date.now() - 120000, content: '这条是主动消息测试', recalled: false },
+      { id: 's2', name: '测试群', ts: Date.now() - 3600000, content: '#cd 菜单图已更新', recalled: false },
+      { id: 's3', name: '摸鱼小分队', ts: Date.now() - 86400000, content: '晚安，明天见', recalled: true }
+    ]
   },
   '/api/usage': { days: MOCK_DAYS },
   '/api/examples': {
@@ -214,6 +273,8 @@ const PAGES = [
   { key: 'overview', title: '概览' },
   { key: 'chat', title: '对话' },
   { key: 'settings', title: '设置' },
+  { key: 'imglib', title: '图库' },
+  { key: 'memes', title: '梗库' },
   { key: 'raw', title: '日志' },
 ];
 

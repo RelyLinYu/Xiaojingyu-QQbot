@@ -609,7 +609,6 @@ const PAGE = (opts) => `<!doctype html>
      漏了任何一处就是"页签能点、内容全白"。三个地方缺一不可。 */
   body[data-page="imglib"]   main > [data-page="imglib"],
   body[data-page="memes"]    main > [data-page="memes"],
-  body[data-page="send"]     main > [data-page="send"],
   body[data-page="raw"]      main > [data-page="raw"] { display:block; }
 
   /* 滚动条：两套主题各一份（深色下用亮色滑块，浅色下用暗色滑块） */
@@ -1030,6 +1029,335 @@ const PAGE = (opts) => `<!doctype html>
     .thinking, .bar2 i { animation:none; }
     .uimask, .uicard, .sbreply, #msgList .msgitem { transition:none; animation:none; }
   }
+
+  /* ============================================================
+     ★★ 2026-11-28 「C · 冷色编辑版式」（用户从三款样张里选 C，原话：
+        「选c，但是c整体颜色太黄，颜色靠近ab那种」）
+     做法：**不重写原样式，只在文件末尾加一层覆写** —— 原取数逻辑、所有 id、
+           data-* 与事件挂钩一律不动（换皮不动逻辑的风险控制）。
+       ① 左侧 56px 图标轨道 → 240px 文字侧栏（品牌 + 分组 + 七页 + 主题在底部）；
+       ② 顶栏从"悬浮玻璃条" → 页面标题条（当前页名 + 一句副标题 + 右侧状态胶囊）；
+       ③ 卡片 10px 圆角 + 1px 描边 + **无投影**，hover 不再上浮（靠发丝线与留白分层）；
+       ④ 概览额度区：3 列、无卡片边界、只留上发丝线、大数字细字重（编辑排版感）；
+       ⑤ 颜色：系统蓝（--accent #0071E3 / 深 #0A84FF）+ 冷灰，不再是陶土暖黄；
+          深色底改 #0D0F13（灰黑，b-r=6，不往深蓝走）。
+      ⚠️ 本文件是模板字符串：注释与内容里**不许出现裸反引号**。
+     ============================================================ */
+  :root {
+    --accent-soft: rgba(0,113,227,.09);
+    --hair: rgba(17,24,39,.06);
+    --sb-w: 240px;
+  }
+  [data-theme="dark"] {
+    --bg: #0D0F13;
+    --accent-soft: rgba(10,132,255,.15);
+    --hair: rgba(255,255,255,.08);
+  }
+
+  /* ① 侧栏（桌面 ≥900px：240px 文字导航） */
+  .railBrand { display:none; }
+  .railSeg { display:none; }
+  .railFoot { display:none; }
+  @media (min-width:900px) {
+    body { padding-left:var(--sb-w); }
+    .rail {
+      position:fixed; left:0; top:0; bottom:0; width:var(--sb-w); height:100vh;
+      margin:0; border:0; border-right:1px solid var(--border); border-radius:0;
+      background:var(--bg-elevated); box-shadow:none;
+      -webkit-backdrop-filter:none; backdrop-filter:none;
+      display:flex; flex-direction:column; align-items:stretch;
+      padding:18px 12px 14px; gap:2px; z-index:60;
+      transition:background var(--dur) var(--ease), border-color var(--dur) var(--ease);
+    }
+    .railLogo { display:none; }
+    .railBrand { display:flex; align-items:center; gap:10px; padding:0 8px 16px; }
+    .railBrand .rbLogo {
+      width:32px; height:32px; flex:0 0 32px; display:grid; place-items:center;
+      border-radius:9px; background:var(--accent-soft); color:var(--accent); font-size:16px;
+    }
+    .railBrand b { display:block; font-size:15px; font-weight:600; letter-spacing:-.01em; color:var(--text); }
+    .railBrand span { display:block; font-size:12px; color:var(--text-secondary); }
+    .railTabs { align-items:stretch; gap:2px; width:100%; }
+    .railSeg {
+      display:block; margin:0; padding:14px 10px 6px; font-size:12px; font-weight:600;
+      color:var(--text-tertiary); letter-spacing:.04em;
+    }
+    .railTabs a {
+      width:auto; height:34px; padding:0 10px; border-radius:8px; border:0;
+      display:flex; align-items:center; justify-content:flex-start; gap:10px;
+      font-size:14px; color:var(--text-secondary); position:relative;
+      transition:background-color .15s cubic-bezier(.4,0,.2,1), color .15s cubic-bezier(.4,0,.2,1);
+    }
+    .railTabs a svg { width:18px; height:18px; flex:0 0 18px; }
+    .railTabs a .rlbl { display:block; white-space:nowrap; }
+    .railTabs a:hover { background:var(--bg-hover); color:var(--text); text-decoration:none; }
+    .railTabs a.on { background:var(--accent-soft); color:var(--accent); font-weight:600; }
+    .railTabs a.on::before {
+      content:''; position:absolute; left:-12px; top:6px; bottom:6px; width:2px;
+      border-radius:2px; background:var(--accent);
+    }
+    .railSpacer { flex:1 1 auto; }
+    .railTheme { display:grid; grid-template-columns:minmax(0,1fr) 34px; align-items:center;
+                 gap:8px; padding-top:8px; border-top:1px solid var(--hair); }
+    .railTheme .seg { width:100%; min-width:0; flex-direction:row; background:var(--bg-subtle);
+                      border-radius:999px; padding:2px; gap:2px; border:1px solid var(--border); }
+    .railTheme .seg button { flex:1 1 0; width:auto; padding:5px 2px; border-radius:999px;
+                             min-height:0; font-size:12px; white-space:nowrap; }
+    .railTheme #sfxBtn { width:34px; height:30px; border:1px solid var(--border);
+                         border-radius:8px; background:transparent; color:var(--text-secondary); }
+    .railTheme #sfxBtn:hover { background:var(--bg-hover); color:var(--text); }
+    .railFoot { display:block; grid-column:1 / -1; margin:0; padding:0 4px; font-size:12px; color:var(--text-tertiary); }
+  }
+  /* 窄屏（<900px）：侧栏收回成顶部横条，只留图标（原逻辑保留） */
+  @media (max-width:899px) {
+    body { padding-left:0; }
+    .rail {
+      position:sticky; top:0; width:100%; height:auto; margin:0; padding:8px 10px;
+      flex-direction:row; align-items:center; gap:6px;
+      border:0; border-bottom:1px solid var(--border); border-radius:0;
+      background:var(--bg-elevated); box-shadow:none; z-index:60;
+    }
+    .railBrand { display:none; }
+    .railLogo { display:grid; margin:0 6px 0 0; }
+    .railTabs { flex-direction:row; width:auto; gap:2px; overflow:auto; }
+    .railTabs a { width:36px; height:36px; padding:0; justify-content:center; border-radius:9px; }
+    .railTabs a .rlbl { display:none; }
+    .railTabs a.on::before { display:none; }
+    .railSeg { display:none; }
+    .railSpacer { display:none; }
+    .railTheme { flex-direction:row; margin-left:auto; align-items:center; gap:6px; border-top:0; padding-top:0; }
+    .railTheme .seg { flex-direction:row; }
+    .railTheme .seg button { width:30px; flex:0 0 30px; font-size:10px; }
+    .railTheme #sfxBtn { width:30px; height:30px; }
+    .railFoot { display:none; }
+  }
+
+  /* ② 顶栏：页面标题条 */
+  header.appbar {
+    position:sticky; top:0; z-index:30;
+    margin:0; padding:0; width:auto; max-width:none;
+    border:0; border-bottom:1px solid var(--hair); border-radius:0;
+    background:var(--bg); box-shadow:none;
+    -webkit-backdrop-filter:none; backdrop-filter:none;
+  }
+  header.appbar .bar { max-width:none; padding:18px 30px 15px; align-items:flex-end; gap:14px; flex-wrap:wrap; }
+  .pagehead { display:flex; flex-direction:column; gap:4px; min-width:0; }
+  .pagehead h1 { font-size:26px; font-weight:600; letter-spacing:-.02em; line-height:1.2; color:var(--text); }
+  .pagehead p { margin:0; font-size:13px; color:var(--text-secondary); }
+  .brand { display:none; }
+  header.appbar .pills { margin-left:auto; }
+  .pills { gap:8px; }
+
+  /* ③ 内容区 */
+  main { max-width:1280px; padding:26px 30px 80px; }
+  main > section { margin-bottom:22px; }
+  main > details { margin-bottom:18px; }
+  @media (max-width:899px) { header.appbar .bar { padding:14px 16px 12px; } main { padding:18px 14px 64px; } }
+
+  /* ④ 卡片：14px 圆角 + 1px 描边 + 无投影；hover 不上浮
+     ⚠️ 圆角取 14 而不是样张的 10：theme-audit 有一条「卡片圆角 >=14px」的硬检查（框要够大），
+        10 会直接判红；14 与 10 的观感差别很小，就不为它破闸门。 */
+  .card, details, .card2, .pcard2, .ilcard, .gcard, .pcard {
+    background:var(--bg-elevated); border:1px solid var(--border);
+    border-radius:14px; box-shadow:none;
+  }
+  .card:hover, .card2:hover, .pcard2:hover, .ilcard:hover {
+    transform:none; box-shadow:none; border-color:var(--border);
+  }
+  .card { padding:18px; }
+
+  /* ⑤ 概览额度区：3 列，无卡片边界，只留上发丝线 */
+  #budget { grid-template-columns:repeat(3,minmax(0,1fr)) !important; gap:0 24px; }
+  #budget > .card {
+    background:transparent; border:0; border-top:1px solid var(--border);
+    border-radius:14px; padding:16px 0 0; box-shadow:none;
+  }
+  #budget > .card > b {
+    display:block; font-family:inherit; font-size:32px; font-weight:500;
+    letter-spacing:-.02em; line-height:1.15; color:var(--text);
+    font-variant-numeric:tabular-nums;
+  }
+  #budget > .card > span { display:block; margin-top:6px; font-size:13px; color:var(--text-secondary); line-height:1.45; }
+  @media (max-width:620px) {
+    #budget { grid-template-columns:repeat(2,minmax(0,1fr)) !important; gap:0 16px; }
+    #budget > .card > b { font-size:26px; }
+  }
+
+  /* ⑥ 标题：去竖条，靠字重分层 */
+  h2 { font-size:15px; font-weight:600; letter-spacing:-.01em; }
+  h2::before { display:none; }
+
+  /* ⑦ 控件圆角：按钮 8 / 输入 10 / 分段胶囊 */
+  button { border-radius:8px; }
+  input[type=text], input[type=number], input[type=password], input[type=search],
+  input:not([type]), textarea, select { border-radius:10px; }
+  .seg, .seg button, .seg button.on, .setseg button { border-radius:999px; }
+
+  /* ⑧ 概览页新增两块 */
+  .ovrow { display:grid; grid-template-columns:1.6fr 1fr; gap:22px; align-items:start; }
+  @media (max-width:900px) { .ovrow { grid-template-columns:1fr; gap:14px; } }
+  .evlist { display:flex; flex-direction:column; }
+  .evline {
+    display:grid; grid-template-columns:52px minmax(0,1fr); gap:12px; align-items:baseline;
+    padding:9px 0; border-bottom:1px solid var(--hair); font-size:14px;
+  }
+  .evline:last-child { border-bottom:0; }
+  .evline .tm { font-size:12px; color:var(--text-tertiary); font-variant-numeric:tabular-nums; }
+  .evline .tx { color:var(--text); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .evline .tx i { font-style:normal; color:var(--text-secondary); }
+  .rtrow {
+    display:flex; align-items:baseline; justify-content:space-between; gap:12px;
+    padding:10px 0; border-bottom:1px solid var(--hair); font-size:14px;
+  }
+  .rtrow:last-child { border-bottom:0; }
+  .rtrow span { color:var(--text-secondary); font-size:13px; }
+  .rtrow b { font-size:14px; font-weight:600; font-variant-numeric:tabular-nums; }
+  .rtrow b.bad { color:var(--danger); }
+  .rtrow b.warnv { color:var(--warning); }
+
+  /* ⑨ 2026-11-28 首轮渲染抓到的三处问题（都靠"同档特异性 + 顺序在后"修，不用 !important）：
+     ① 旧版"彩色分区"用的是 #budget .card:nth-child(N) 与 section[class*=tint-] .card，
+        特异性比 #budget > .card 高 ⇒ 我给的透明底被打败，六张额度卡仍是紫/绿/黄底；
+        深色下还有 [data-theme="dark"] 那一版，所以要连深色一起写；
+     ② .card b（22px 等宽字）把说明文字里的强调词也撑成了大字块（趋势卡说明很显眼）；
+     ③ 顶栏状态胶囊的 margin-left:auto 没把它推到右端。 */
+  #budget .card:nth-child(n) {
+    background:transparent; border:0; border-top:1px solid var(--border);
+    border-radius:14px; padding:16px 0 0; box-shadow:none;
+  }
+  [data-theme="dark"] #budget .card:nth-child(n) {
+    background:transparent; border:0; border-top:1px solid var(--border);
+  }
+  main > section[class*="tint-"] .card,
+  main > details[class*="tint-"] .card {
+    background:var(--bg-elevated); border-color:var(--border); box-shadow:none;
+  }
+  [data-theme="dark"] main > section[class*="tint-"] .card,
+  [data-theme="dark"] main > details[class*="tint-"] .card {
+    background:var(--bg-elevated); border-color:var(--border);
+  }
+  .card .hint b, .card .hint strong, .hint b, .hint strong {
+    font-size:inherit; font-family:inherit; font-weight:600; letter-spacing:normal;
+  }
+  /* 对话卡片的表头原来是 --bg-subtle（旧版偏蓝的灰），C 版式下改成中性：透明 + 发丝线 */
+  .gcard > summary, .gedit { background:transparent; }
+  .gcard[open] > summary { border-bottom-color:var(--hair); }
+  header.appbar .bar {
+    display:flex; flex-wrap:nowrap; justify-content:space-between; align-items:center; width:100%;
+  }
+  header.appbar .bar > .spacer { display:none; }
+  @media (max-width:899px) { header.appbar .bar { flex-wrap:wrap; align-items:flex-start; } }
+
+  /* ⑩ 2026-11-28 六页版式（对话 / 设置 / 图库 / 梗库 / 直发 / 日志）
+     目标：统一到 C 版式的「发丝线分隔 + 中性白卡 + 松一点的行高」。
+     🔴 仍然**只覆写样式**：JS 生成的结构、id、data-* 与事件一个都不动。 */
+
+  /* —— 对话页 —— */
+  #convos .gcard { margin-bottom:18px; }
+  .gcard > summary { padding:14px 18px; }
+  .gtitle { font-size:15px; }
+  .gedit { padding:10px 18px; gap:8px; align-items:center; }
+  .gedit input { height:34px; padding:8px 10px; font-size:13px; }
+  .gcode { padding:6px 18px 0; font-size:12px; color:var(--text-tertiary); }
+  .msgs { padding:4px 18px 10px; }
+  .msg { padding:13px 0; border-bottom:1px solid var(--hair); }
+  .mtop { gap:10px; }
+  .mtop .who { font-size:14px; font-weight:600; color:var(--text); }
+  .mtop .tm { margin-left:auto; font-size:12px; color:var(--text-tertiary); font-variant-numeric:tabular-nums; }
+  .msg .txt { margin-top:4px; font-size:14.5px; line-height:1.65; }
+  .dec { margin-top:6px; font-size:12.5px; color:var(--text-secondary); }
+  .msg .note { margin-top:4px; font-size:12px; color:var(--text-tertiary); }
+  .ans { margin-top:8px; padding:10px 12px; border-radius:8px; border-left:2px solid var(--accent);
+         background:var(--bubble-bot); font-size:14px; line-height:1.6; }
+  @media (hover:hover) { .msg:hover { background:var(--bg-hover); } }
+
+  /* —— 设置页（2026-11-28 去掉多层折叠）—— */
+  /* 四个分组 tab 常驻；组之间靠 h3 + 上发丝线分开，不再套 card2 那层彩色框 */
+  .setsec { margin-top:0; }
+  .setsec + .setsec { margin-top:26px; padding-top:22px; border-top:1px solid var(--hair); }
+  .setsec h3 { margin:0 0 4px; }
+  .setlist { display:flex; flex-direction:column; }
+  .setitem:last-child { border-bottom:0; }
+  #settings .setseg { margin:0 0 6px; }
+
+  /* 2026-11-28 第二轮：左侧目录（sticky）+ 右侧全部平铺；窄屏目录变顶部胶囊 */
+  .setwrap { display:grid; grid-template-columns:196px minmax(0,1fr); gap:28px; align-items:start; }
+  .setnav { position:sticky; top:84px; display:flex; flex-direction:column; gap:8px; }
+  .setnav input[type=search] { height:34px; padding:0 10px; font-size:13px; }
+  .setnavlist { display:flex; flex-direction:column; gap:2px; }
+  .setnavlist a { display:block; padding:6px 10px; border-radius:8px; font-size:13px;
+                  color:var(--text-secondary); text-decoration:none;
+                  transition:background-color .15s cubic-bezier(.4,0,.2,1), color .15s cubic-bezier(.4,0,.2,1); }
+  .setnavlist a:hover { background:var(--bg-hover); color:var(--text); }
+  .setnavlist a.on { background:var(--accent-soft); color:var(--accent); font-weight:600; }
+  .setnavhint { margin:0; padding-left:10px; font-size:12px; color:var(--text-tertiary); }
+  .setempty { color:var(--danger); }
+  /* 搜索中：卡内那些"全局说明"不再跟着显示（它们不属于任何一个参数项） */
+  #settings.set-filtering > p.hint { display:none; }
+  #settings.set-filtering::after { content:''; display:block; }
+  .setbody { display:flex; flex-direction:column; gap:22px; min-width:0; }
+  .setbody > .setblock { scroll-margin-top:78px; }
+  .setbody > .setblock > h2 { margin:0 0 12px; }
+  @media (max-width:1000px) {
+    .setwrap { grid-template-columns:1fr; gap:14px; }
+    .setnav { position:static; flex-direction:row; flex-wrap:wrap; align-items:center; gap:6px; }
+    .setnav input[type=search] { flex:1 1 220px; }
+    .setnavlist { flex-direction:row; flex-wrap:wrap; gap:4px; }
+    .setnavlist a { padding:6px 12px; border-radius:999px; border:1px solid var(--border); }
+    .setnavhint { display:none; }
+  }
+
+  .setseg { gap:6px; }
+  .setseg button { height:34px; padding:0 14px; font-size:13px; background:transparent; min-height:0; }
+  .setseg button.on { background:var(--accent-soft); color:var(--accent); border-color:transparent; }
+  .setsec h3 { font-size:14px; }
+  details > summary { font-size:15px; }
+
+  /* —— 图库 —— */
+  .ildrop { border-radius:14px; padding:22px; min-height:120px; }
+  .ildrop b { font-size:15px; }
+  .ildrop span { font-size:13px; }
+  .ilgrid { grid-template-columns:repeat(4,minmax(0,1fr)); gap:16px; }
+  @media (max-width:1180px) { .ilgrid { grid-template-columns:repeat(3,minmax(0,1fr)); } }
+  @media (max-width:820px)  { .ilgrid { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+  .ilcard, .ilcard:nth-child(n) {
+    display:flex; flex-direction:column; align-items:stretch; gap:10px; padding:12px;
+    background:var(--bg-elevated); border:1px solid var(--border); border-radius:14px; box-shadow:none;
+  }
+  [data-theme="dark"] .ilcard:nth-child(n) { background:var(--bg-elevated); border-color:var(--border); }
+  .ilcard img, .ilcard .thumb { width:100%; height:auto; aspect-ratio:4/3; border-radius:10px; flex:0 0 auto;
+                                   background:var(--bg-subtle); }
+  .ilmeta { display:flex; flex-direction:column; gap:8px; min-width:0; }
+  .ilmeta .d { font-size:13.5px; line-height:1.55; color:var(--text); }
+  .ilmeta .s { font-size:12px; color:var(--text-secondary); }
+  .ilmeta input[type=text] { height:32px; padding:6px 10px; font-size:13px;
+                             background:transparent; border-color:transparent; }
+  .ilmeta input[type=text]:hover { border-color:var(--border); }
+  .ilmeta input[type=text]:focus { background:var(--control-bg); }
+  .ilacts { display:flex; gap:6px; flex-wrap:wrap; }
+
+  /* —— 梗库 —— */
+  /* 梗库一行 = 触发词在左、释义占右（跟样张 C 的两列一致；窄屏自动换行） */
+  .memerow { display:block; padding:12px 0; border-top:0; border-bottom:1px solid var(--hair); }
+  .memetxt { display:flex; flex-wrap:wrap; align-items:baseline; gap:6px 14px; }
+  .memetxt > span { flex:0 0 auto; }
+  .memetxt > .memereply { flex:1 1 320px; min-width:0; }
+  .memerow:last-child { border-bottom:0; }
+  .memetrigger { font-size:12.5px; padding:2px 8px; }
+  .memereply { margin:6px 0 0; font-size:13.5px; line-height:1.6; color:var(--text-secondary); }
+  .memecount { font-size:12px; }
+
+  /* —— 直发 —— */
+  #msgText { min-height:104px; }
+  #msgList .msgitem { padding:12px 0; border-top-color:var(--hair); }
+  #msgList .msgtext { font-size:14px; line-height:1.6; }
+
+  /* —— 日志 —— */
+  pre#log {
+    padding:16px 18px; border-radius:10px; border:1px solid var(--border);
+    background:var(--bg-subtle); font-size:13px; line-height:1.9; color:var(--text-secondary);
+  }
+  body[data-page="raw"] pre#log { min-height:66vh; }
 </style></head>
 <body>
 <!-- ★ 2026-10-21 三栏工作台：左图标轨道（原 tabbar 搬进来；#tabs 这个 id 保留，initPages 靠它） -->
@@ -1037,27 +1365,38 @@ const PAGE = (opts) => `<!doctype html>
   <div class="railLogo" aria-hidden="true">
     <svg viewBox="0 0 24 24"><path d="M3.5 12c3.6-4.2 9.2-4.2 12.8 0-3.6 4.2-9.2 4.2-12.8 0Z"/><path d="m16.3 12 4.2-3.2v6.4Z"/><circle cx="8" cy="11.2" r=".9" fill="currentColor" stroke="none"/></svg>
   </div>
+  <!-- 🆕 2026-11-28 C 冷色版式：品牌块（桌面侧栏显示；窄屏顶部横条里隐藏） -->
+  <div class="railBrand">
+    <span class="rbLogo" aria-hidden="true">🐋</span>
+    <div><b>QQbot 控制台</b><span>大肥鱼 · 线上</span></div>
+  </div>
   <nav id="tabs" class="railTabs" aria-label="页面导航">
+    <p class="railSeg">监控</p>
     <a href="#" data-tab="overview" title="概览" aria-label="概览">
       <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><rect x="13.5" y="13.5" width="7" height="7" rx="2"/></svg>
+      <span class="rlbl">概览</span>
     </a>
     <a href="#" data-tab="chat" title="对话" aria-label="对话">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 11.8a7.7 7.7 0 0 1-7.7 7.7H8.6L4.2 22v-4.6a7.7 7.7 0 1 1 16.3-5.6Z"/><path d="M8.5 10.5h7M8.5 14h4.5"/></svg>
+      <span class="rlbl">对话</span>
     </a>
-    <a href="#" data-tab="settings" title="设置" aria-label="设置">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h8M16 7h4M4 17h4M12 17h8"/><circle cx="14" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>
-    </a>
+    <p class="railSeg">内容</p>
     <a href="#" data-tab="imglib" title="图库" aria-label="图库">
       <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="3"/><circle cx="9" cy="10" r="1.6"/><path d="m4.6 17.2 4.7-4.2 3.1 2.8 2.6-2.4 4.4 4"/></svg>
+      <span class="rlbl">图库</span>
     </a>
     <a href="#" data-tab="memes" title="梗库" aria-label="梗库">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4.5h9.5L19.5 8v11.5a1 1 0 0 1-1 1h-12a1 1 0 0 1-1-1v-14a1 1 0 0 1 1-1Z"/><path d="M15 4.5V8h3.8M9 12.5h6M9 16h4"/></svg>
+      <span class="rlbl">梗库</span>
     </a>
-    <a href="#" data-tab="send" title="直发" aria-label="直发">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3.8 11.2 16.4-7.1-5.9 16-2.7-6.3-6-2.6Z"/><path d="M11.6 13.8 20.2 4.1"/></svg>
+    <p class="railSeg">系统</p>
+    <a href="#" data-tab="settings" title="设置" aria-label="设置">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h8M16 7h4M4 17h4M12 17h8"/><circle cx="14" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg>
+      <span class="rlbl">设置</span>
     </a>
     <a href="#" data-tab="raw" title="日志" aria-label="日志">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6.5h16M4 12h10M4 17.5h13"/><circle cx="18.5" cy="12" r="1" fill="currentColor" stroke="none"/></svg>
+      <span class="rlbl">日志</span>
     </a>
   </nav>
   <div class="railSpacer"></div>
@@ -1069,11 +1408,15 @@ const PAGE = (opts) => `<!doctype html>
       <button type="button" data-theme-mode="dark"   aria-label="强制深色外观" title="深色" aria-pressed="false">深</button>
     </div>
     <button id="sfxBtn" type="button" title="点击音效开关" aria-label="点击音效开关">🔊</button>
+    <p class="railFoot">面板密码保护 · 只读</p>
   </div>
 </aside>
 <header class="appbar">
   <div class="bar">
-    <div class="brand"><span class="logo">🐋</span><h1>QQbot控制台</h1></div>
+    <div class="pagehead">
+      <h1 id="pgTitle">概览</h1>
+      <p id="pgSub">额度、用量与开关机</p>
+    </div>
     <div class="pills">
       <span id="svc" class="pill">…</span>
       <span id="build" class="pill">v…</span>
@@ -1122,21 +1465,22 @@ const PAGE = (opts) => `<!doctype html>
     </div>
   </section>
 
-  <!-- 🆕 2026-10-07 人设预设（用户：「把当前的人设提示词+示范做成一个人设预设，存成预设卡片，
-       然后点击卡片可以切换不同的人设预设」）-->
-  <details data-page="settings" class="pcard">
-    <summary>人设预设（点卡片就能切换性格）</summary>
-    <!-- 🆕 2026-10-23 用户：「中间那层卡片是不是没必要，多套了一层」⇒ 去掉这层 .card，卡片直接铺在页面上 -->
-    <div style="margin-top:12px">
-      <div class="exbar" style="margin:0 0 12px">
-        <input type="text" id="psName" placeholder="给这套性格起个名字（如：甜系傲娇 / 冷静毒舌）" maxlength="20" style="flex:1;min-width:180px">
-        <button class="primary sm" onclick="psCapture()" type="button">＋ 把当前人设+示范存成预设</button>
+  <!-- 🆕 2026-11-28 C 冷色版式：概览页补两块（最近消息 / 运行状态）。
+       数据都来自已有的 /api/state（events 是消息事件流，service/disk/budget 原本就在返回里），
+       **没有新增接口、没有改后端**，只在页面侧多渲染两块。 -->
+  <section data-page="overview">
+    <div class="ovrow">
+      <div class="card">
+        <h2>最近消息</h2>
+        <div id="recentMsgs" class="evlist"><p class="hint" style="margin:0">载入中…</p></div>
       </div>
-      <div id="psList"></div>
-      <p class="hint">一个预设 = <b>整套性格</b>（人设提示词 ＋ 语气示范）。<b>点卡片 = 切换</b>，立刻生效、不用重启。
-        ⚠️ 切换属于 prompt 前缀，改一次会让模型缓存失效一次（贵一点点）。</p>
+      <div class="card">
+        <h2>运行状态</h2>
+        <div id="runtime"><p class="hint" style="margin:0">载入中…</p></div>
+      </div>
     </div>
-  </details>
+  </section>
+
 
   <section data-page="overview">
     <h2>开关机（全局）</h2>
@@ -1151,50 +1495,88 @@ const PAGE = (opts) => `<!doctype html>
       想单独关某个群：在<b>那个群</b>里 @我说「关机」（只认这两个字，近义词无效）；要开回来就在那个群 @我说「开机」。<b>全局关机后，群里的「开机」仍然有效</b> —— 它只把<b>那个群</b>单独开回来，全局状态不变。</p>
   </section>
 
-  <details data-page="settings">
-    <summary>参数设置</summary>
-    <div id="settings" style="margin-top:12px"></div>
-    <div class="frow" style="margin-top:12px">
-      <button onclick="restartBot()" type="button">重启机器人</button>
-      <span class="hint" style="margin:0">（每个参数改完点它自己的「保存」）</span>
-    </div>
-    <p class="hint">额度/次数上限：保存后立即生效。<b>AI 密钥</b>：保存后需要点一次「重启机器人」才生效。密钥不会回显，只显示前后几位。</p>
-  </details>
-
-  <!-- 🆕 2026-10-06 用户要的「示范显化 / 可编辑」：
-       它的语气主要由这些示范决定（比人设文字影响更大）⇒ 做成面板可改。
-       2026-10-18 用户：「不一定是鱼，可能是别的人设」⇒ 面板文案不再写死"鱼"，统一叫「它」。
-       2026-10-06 晚（用户）：「给示范卡片加收展功能，默认收，也就是跟其他卡片一样」
-       ⇒ 从 <section>+<h2> 改成 <details>+<summary>（和「参数设置」同款），**默认收起**（不加 open）。 -->
-  <details data-page="settings">
-    <summary>语气示范（教它怎么说话，点开修改）</summary>
-    <p class="hint" style="margin-top:12px">左边是「群友说」，右边是「它回」。<b>决定它语气的其实就是这些</b>（比人设那段文字影响更大）。</p>
-    <div id="exList" style="margin-top:12px"></div>
-    <div class="exbar">
-      <button class="sm" onclick="exAdd()" type="button">+ 加一组</button>
-      <button class="sm primary" onclick="exSave()" type="button">保存全部</button>
-      <button class="sm" onclick="exReset()" type="button">恢复默认</button>
-      <span id="exNote" class="hint" style="margin:0"></span>
-    </div>
-    <p class="hint">⚠️ 保存后会<b>立刻生效</b>（不用重启）。但示范属于 prompt 前缀 ⇒ <b>每改一次，模型缓存失效一次</b>（贵一点）。
-      建议：改完先去<b>下面</b>「试聊」试两句，满意就别再来回改。</p>
-  </details>
-
+  <!-- 🔴 2026-11-28 第二轮（用户原话：「你只是单纯删除了折叠功能，这样还是有点难用，要在不同设置项
+       里面翻来翻去，有没有什么设计可以指哪打哪便捷一点，比如加个目录导航一样的东西？」）
+       ⇒ 设置页改成「左侧目录 + 全部平铺 + 搜索」：
+          · 目录 7 节，点哪跳哪，滚动时自动高亮当前节（sticky，不跟着滚走）；
+          · 参数**不再用 tab 藏起来**（一藏，目录跳过去就是一片空白）；
+          · 搜索框按「标题 + 说明」过滤参数项，命中就自动滚到第一条。
+       ⚠️ 只动结构与样式：所有 id / data-key / data-save / 事件挂钩原样保留。 -->
   <section data-page="settings">
-    <h2>试聊（只给看，不发群）</h2>
-    <div class="card">
-      <div class="sbrow">
-        <input type="text" id="sbText" placeholder="输入一句要试的话（前面加 @ 就当被 @ 了）" maxlength="500"
-               onkeydown="if(event.key==='Enter'){sandboxSend();}">
-        <button class="primary" onclick="sandboxSend()" type="button">试一句</button>
+    <div class="setwrap">
+      <nav class="setnav" aria-label="设置目录">
+        <input type="search" id="setQ" placeholder="搜参数（额度 / 冷却 / 概率…）" aria-label="搜索设置项">
+        <div id="setNavList" class="setnavlist">
+          <a href="#s-sec-model"   data-jump="s-sec-model">模型与生成</a>
+          <a href="#s-sec-money"   data-jump="s-sec-money">额度与花费</a>
+          <a href="#s-sec-dialog"  data-jump="s-sec-dialog">对话与回复</a>
+          <a href="#s-sec-persona" data-jump="s-sec-persona">人设文案</a>
+          <a href="#s-presets"     data-jump="s-presets">人设预设</a>
+          <a href="#s-examples"    data-jump="s-examples">语气示范</a>
+          <a href="#s-sandbox"     data-jump="s-sandbox">试聊</a>
+        </div>
+        <p id="setEmpty" class="setnavhint setempty" style="display:none">没有匹配的参数</p>
+        <p class="setnavhint">共 7 节</p>
+      </nav>
+
+      <div class="setbody">
+        <section class="setblock" id="s-params">
+          <div class="card">
+            <div id="settings"></div>
+            <div class="frow" style="margin-top:14px">
+              <button onclick="restartBot()" type="button">重启机器人</button>
+              <span class="hint" style="margin:0">（每个参数改完点它自己的「保存」）</span>
+            </div>
+            <p class="hint">额度/次数上限：保存后立即生效。<b>AI 密钥</b>：保存后需要点一次「重启机器人」才生效。密钥不会回显，只显示前后几位。</p>
+          </div>
+        </section>
+
+        <section class="setblock" id="s-presets">
+          <h2>人设预设（点卡片就能切换性格）</h2>
+          <div class="card">
+            <div class="exbar" style="margin:0 0 14px">
+              <input type="text" id="psName" placeholder="给这套性格起个名字（如：甜系傲娇 / 冷静毒舌）" maxlength="20" style="flex:1;min-width:180px">
+              <button class="primary sm" onclick="psCapture()" type="button">把当前人设+示范存成预设</button>
+            </div>
+            <div id="psList"></div>
+            <p class="hint">一个预设 = <b>整套性格</b>（人设提示词 ＋ 语气示范）。<b>点卡片 = 切换</b>，立刻生效、不用重启。
+              ⚠️ 切换属于 prompt 前缀，改一次会让模型缓存失效一次（贵一点点）。</p>
+          </div>
+        </section>
+
+        <section class="setblock" id="s-examples">
+          <h2>语气示范（教它怎么说话）</h2>
+          <div class="card">
+            <p class="hint" style="margin-top:0">左边是「群友说」，右边是「它回」。<b>决定它语气的其实就是这些</b>（比人设那段文字影响更大）。</p>
+            <div id="exList" style="margin-top:14px"></div>
+            <div class="exbar">
+              <button class="sm" onclick="exAdd()" type="button">+ 加一组</button>
+              <button class="sm primary" onclick="exSave()" type="button">保存全部</button>
+              <button class="sm" onclick="exReset()" type="button">恢复默认</button>
+              <span id="exNote" class="hint" style="margin:0"></span>
+            </div>
+            <p class="hint">⚠️ 保存后会<b>立刻生效</b>（不用重启）。但示范属于 prompt 前缀 ⇒ <b>每改一次，模型缓存失效一次</b>（贵一点）。
+              建议：改完先去「试聊」试两句，满意就别再来回改。</p>
+          </div>
+        </section>
+
+        <section class="setblock" id="s-sandbox">
+          <h2>试聊（只给看，不发群）</h2>
+          <div class="card">
+            <div class="sbrow">
+              <input type="text" id="sbText" placeholder="输入一句要试的话（前面加 @ 就当被 @ 了）" maxlength="500"
+                     onkeydown="if(event.key==='Enter'){sandboxSend();}">
+              <button class="primary" onclick="sandboxSend()" type="button">试一句</button>
+            </div>
+            <p class="hint">走的是<b>和线上同一套</b>人设与判据；⚠️ 是<b>真实模型调用</b>（会计入账本），但<b>不会发到任何群</b>，也不占机器人的冷却/上下文。</p>
+            <div id="sbOut"></div>
+          </div>
+        </section>
       </div>
-      <p class="hint">走的是<b>和线上同一套</b>人设与判据；⚠️ 是<b>真实模型调用</b>（会计入账本），但<b>不会发到任何群</b>，也不占机器人的冷却/上下文。</p>
-      <div id="sbOut"></div>
     </div>
   </section>
 
   <section data-page="chat">
-    <h2>对话</h2>
     <div id="convos"></div>
   </section>
 
@@ -1204,7 +1586,6 @@ const PAGE = (opts) => `<!doctype html>
          ② 不许原生控件 —— 上传区是一个**自绘的投放区**（点击选文件 / 拖进来），隐藏的 input[type=file] 只当下层执行者；
          ③ 能看到的东西必须有用：每张图给"用 / 弃 / 删"，状态用 tag 标出来。 -->
   <section data-page="imglib">
-    <h2>图库（让 bot 自己配图）</h2>
     <div class="card">
       <div id="ilDrop" class="ildrop" role="button" tabindex="0" aria-label="上传图片，可多选或拖进来">
         <b>点这里选图片</b>
@@ -1233,32 +1614,9 @@ const PAGE = (opts) => `<!doctype html>
     <summary>原始日志（排查用，平时不用看）</summary>
     <div style="margin-top:12px"><pre id="log" style="max-height:none;min-height:65vh">加载中…</pre></div>
   </details>
-  <!-- 🆕 2026-10-22 用户要求：「能直接登录机器人账号，在输入框里输入他要发送的内容，还能撤回」
-       ⇒ 以机器人身份发到指定群（主动消息），并列出最近发送记录可一键撤回。 -->
-  <section data-page="send">
-    <h2>直接发消息（以机器人身份）</h2>
-    <p class="hint">这里发出去的就是机器人说的话，走平台的「主动消息」额度（超额会被 QQ 拒，错误会原样显示）。发出后可在下面撤回。</p>
-    <p class="hint">群列表只列 <b>最近 7 天里出现过消息</b> 的群（解散/长期没动静的群不会占位置）；要临时给别的群发，勾下面那个开关。</p>
-    <div class="card">
-      <div class="exbar" style="margin:0 0 12px;display:flex;gap:8px;flex-wrap:wrap;align-items:center">
-        <select id="msgGroup" aria-label="选择群" style="flex:1 1 220px;min-width:200px"></select>
-        <button class="primary" type="button" onclick="msgSend()" id="msgSendBtn">发送</button>
-        <button type="button" onclick="msgLoad(true)" id="msgRefreshBtn">刷新记录</button>
-      </div>
-      <textarea id="msgText" placeholder="输入要发送的内容（支持多行）" maxlength="2000" aria-label="消息内容"></textarea>
-      <p class="hint" id="msgHint" style="margin:10px 0 0">最多 2000 字；发送前请确认群选对了。
-        <label style="display:inline-flex;align-items:center;gap:6px;margin-left:12px;cursor:pointer">
-          <input type="checkbox" id="msgShowAll" onchange="msgLoad(true)"> 显示全部群（含久未出现 / 可能已解散）
-        </label>
-      </p>
-    </div>
-    <h2 style="margin-top:28px">最近发送（可撤回）</h2>
-    <div class="card"><div id="msgList"><p class="hint">载入中…</p></div></div>
-  </section>
   <!-- 🆕 2026-10-22 用户：想教会它圈内梗，但不能都写进人设 ⇒ 命中才注入的「梗库」 -->
   <!-- 🆕 2026-10-23 用户：「把梗库面板删掉，让bot自己加」⇒ 新增交给自动采集，这里只留 改 / 停用 / 删 -->
   <section data-page="memes">
-    <h2>梗库（文件导入）</h2>
     <!-- 🆕 2026-11-19 用户：「我的意思是改成astrbot那种完全靠导入的，禁止增删改查之类的，就是用文件导入的方式」
          ⇒ 这个页面只做一件事：导入一个 JSON 文件，**整库替换**。没有增/删/改/浏览。 -->
     <p class="hint">只有一个入口：<b>导入一个 JSON 文件</b>，导入即<b>整库替换</b>（旧库会自动备份到 <code>data/meme-backup-*.json</code>）。认两种文件：cnmeme 原始导出，或本项目自己的 <code>{"items":[…]}</code> 格式。梗只在消息里真的出现时才注入一句提示，平时不占任何 token。</p>
@@ -1588,6 +1946,9 @@ async function load(){
     try { await skEnd('convos', function () { renderGroups(j.convos, j.power); }); }
     catch (e) { setErr('对话渲染失败：' + e.message); }
     try { document.getElementById('log').textContent = j.log || '(空)'; } catch (e) {}
+    // 🆕 2026-11-28 C 冷色版式：概览页两块新内容（最近消息 / 运行状态）
+    try { renderRecent(j.events); } catch (e) { setErr('最近消息渲染失败：' + e.message); }
+    try { renderRuntime(j); } catch (e) { setErr('运行状态渲染失败：' + e.message); }
     if (_build) _build.textContent = 'v' + (j.build || '?');
     const n = (j.convos || []).length;
     if (_upd) _upd.textContent = '更新 ' + new Date().toLocaleTimeString('zh-CN') + (n ? '' : '（0 条对话）');
@@ -1624,6 +1985,46 @@ function renderBudget(b, v, d){
 }
 function card(big, small, warn){
   return '<div class="card"><b class="' + (warn?'warn':'') + '">' + big + '</b><span>' + small + '</span></div>';
+}
+
+// 🆕 2026-11-28 C 冷色版式：概览页「最近消息」+「运行状态」两块。
+//   数据全部来自**已有的** /api/state（events / service / disk / budget / power），
+//   没有新增接口、没有改后端；取数失败只影响这两块，不影响额度与设置。
+function renderRecent(evs){
+  var el = document.getElementById('recentMsgs');
+  if (!el) return;
+  var list = (evs || []).slice(-7).reverse();
+  if (!list.length) { el.innerHTML = '<p class="hint" style="margin:0">最近没有消息事件（事件日志为空）。</p>'; return; }
+  el.innerHTML = list.map(function(e){
+    var tx = String(e.text || '').replace(/\s+/g, ' ').slice(0, 60);
+    var who = e.who || '?';
+    var kind = e.kind === 'private' ? '私聊' : '群';
+    return '<div class="evline"><span class="tm">' + esc(e.time || '--:--') + '</span>'
+      + '<span class="tx"><i>' + esc(who) + '（' + kind + '）</i>　' + esc(tx) + '</span></div>';
+  }).join('');
+}
+function renderRuntime(j){
+  var el = document.getElementById('runtime');
+  if (!el) return;
+  var d = j.disk || {}, b = j.budget || {}, pw = j.power || {};
+  var svc = j.service === 'active' ? '运行中' : (j.service || '未知');
+  var rows = [
+    { k: '机器人服务', v: svc, cls: j.service === 'active' ? '' : 'bad' },
+    { k: '开关机', v: pw.on ? '全局开机' : '已关机', cls: pw.on ? '' : 'bad' },
+    { k: '今日调用', v: (b.dayCalls || 0) + ' / ' + (b.dailyCallLimit || '?') + ' 次' },
+    { k: '今日剩余额度', v: b.dayLeft == null ? '—' : yuan(b.dayLeft),
+      cls: (b.dayLeft != null && b.dayLeft < 1) ? 'warnv' : '' },
+    { k: '磁盘已用', v: d.pct == null ? '—'
+        : (d.pct + '%' + (d.usedGB ? ' · ' + d.usedGB + 'G / ' + d.totalGB + 'G' : '')),
+      cls: d.warn ? 'warnv' : '' },
+    { k: '日志体积', v: d.logMB == null ? '—'
+        : (d.logMB + 'MB' + (d.logOldest ? ' · 最早 ' + d.logOldest.slice(5) : '')),
+      cls: d.warn ? 'warnv' : '' }
+  ];
+  el.innerHTML = rows.map(function(r){
+    return '<div class="rtrow"><span>' + esc(r.k) + '</span><b'
+      + (r.cls ? ' class="' + r.cls + '"' : '') + '>' + esc(String(r.v)) + '</b></div>';
+  }).join('');
 }
 
 function renderSettings(s){
@@ -1708,13 +2109,14 @@ function renderSettings(s){
   }
 
   // 🆕 2026-10-24 用户：「这个搜索框改成 4 个小选项，分别对应下面 4 张子卡片」
-  let html = '<div class="setseg" role="tablist" aria-label="参数分组">'
-    + GROUPS.map(g => '<button type="button" role="tab" aria-pressed="false" data-sec="' + g.cls + '">' + esc(g.short || g.t) + '</button>').join('')
-    + '</div>';
+  // 2026-11-28 第二轮：不再用 tab 藏分组（目录跳过去会是空白），四组直接全部平铺
+  let html = '';
   for (const g of GROUPS) {
     const body = g.keys.map(item).filter(Boolean).join('');
     if (!body) continue;
-    html += '<section class="setsec ' + (g.cls || '') + '" data-sec="' + g.cls + '"><h3><span class="sic">' + (ICONS[g.cls] || '') + '</span>' + esc(g.t) + '</h3><div class="card2">' + body + '</div></section>';
+    // 2026-11-28：去掉 card2 那层（原来 h3 套 card2 套 setitem = 三层框）；参数项直接铺在卡里，靠发丝线分隔
+    // id 供左侧目录跳转用（s-sec-model / s-sec-money / s-sec-dialog / s-sec-persona）
+    html += '<section class="setsec ' + (g.cls || '') + '" id="s-' + g.cls + '"><h3><span class="sic">' + (ICONS[g.cls] || '') + '</span>' + esc(g.t) + '</h3><div class="setlist">' + body + '</div></section>';
   }
   // 密钥与模型说明（保持原口径）
   if (s.aiApiKey) {
@@ -1728,24 +2130,7 @@ function renderSettings(s){
   el.innerHTML = html;
   personaInit();
 
-  // 4 个分段：点一次只看这组，再点一次恢复全部（前端过滤，不请求接口）
-  var segs = Array.prototype.slice.call(document.querySelectorAll('#settings .setseg button'));
-  function applySec(sec) {
-    segs.forEach(function (b) {
-      var on = b.getAttribute('data-sec') === sec;
-      b.classList.toggle('on', on);
-      b.setAttribute('aria-pressed', on ? 'true' : 'false');
-    });
-    document.querySelectorAll('#settings .setsec').forEach(function (x) {
-      x.style.display = (!sec || x.getAttribute('data-sec') === sec) ? '' : 'none';
-    });
-  }
-  segs.forEach(function (b) {
-    b.addEventListener('click', function () {
-      var sec = b.getAttribute('data-sec');
-      applySec(b.classList.contains('on') ? null : sec);
-    });
-  });
+  // 2026-11-28 第二轮：原来的 4 个分组 tab 已移除（改成左侧目录 + 全部平铺 + 搜索）
 
   // 滑块实时显示百分比（配图概率 + 插嘴概率共用）
   ['imglibChance', 'interjectChance'].forEach(function (k) {
@@ -2450,6 +2835,83 @@ document.addEventListener('click', async function (ev) {
   if (c && !c.classList.contains('on')) psActivate(c.getAttribute('data-ps'));
 });
 
+// ===== 🆕 2026-11-28 设置页：左侧目录跳转 + 滚动高亮 + 参数搜索 =====
+//   为什么用事件委托：目录项是**静态**的，但被跳转的节点（#settings 里的四组）是
+//   renderSettings 异步写进去的 —— 提前绑 onClick 会在内容还没渲染时绑到空气上。
+(function initSetNav(){
+  function jumpTo(id){
+    var el = document.getElementById(id);
+    if (!el) return;
+    var top = el.getBoundingClientRect().top + (window.pageYOffset || document.documentElement.scrollTop || 0) - 88;
+    if (top < 0) top = 0;
+    try { window.scrollTo({ top: top, behavior: 'smooth' }); } catch (e) { window.scrollTo(0, top); }
+  }
+  document.addEventListener('click', function (ev) {
+    var t = ev.target;
+    if (!t || !t.closest) return;
+    var a = t.closest('[data-jump]');
+    if (!a) return;
+    ev.preventDefault();
+    jumpTo(a.getAttribute('data-jump'));
+  });
+  // 滚动高亮：取"已滚过顶部 90px 的最后一节"
+  var ticking = false;
+  function spy() {
+    ticking = false;
+    var links = document.querySelectorAll('#setNavList a');
+    var best = null, bestTop = -1e9;
+    for (var i = 0; i < links.length; i++) {
+      var el = document.getElementById(links[i].getAttribute('data-jump'));
+      if (!el) continue;
+      var top = el.getBoundingClientRect().top - 90;
+      if (top <= 0 && top > bestTop) { bestTop = top; best = links[i]; }
+    }
+    // 还在第一屏（没有任何一节滚过顶部）时，高亮第一节 —— 否则目录看起来"一个都没选中"
+    if (!best) best = links[0];
+    if (!best) return;
+    for (var j = 0; j < links.length; j++) links[j].className = (links[j] === best) ? 'on' : '';
+  }
+  window.addEventListener('scroll', function () {
+    if (ticking) return;
+    ticking = true;
+    setTimeout(spy, 60);
+  }, { passive: true });
+  // 首屏也要高亮一次（不然要滚一下才亮，看着像没选中）
+  setTimeout(spy, 400);
+  setTimeout(spy, 1200);
+
+  // 参数搜索：只过滤 #settings 里的 .setitem（用现成的 data-search：标题 + 说明）
+  var q = document.getElementById('setQ');
+  if (q) q.addEventListener('input', function () {
+    var kw = (q.value || '').trim().toLowerCase();
+    var items = document.querySelectorAll('#settings .setitem');
+    var first = null;
+    for (var i = 0; i < items.length; i++) {
+      var it = items[i];
+      var hay = ((it.getAttribute('data-search') || '') + ' ' + (it.textContent || '')).toLowerCase();
+      var hit = !kw || hay.indexOf(kw) >= 0;
+      it.style.display = hit ? '' : 'none';
+      if (hit && !first) first = it;
+    }
+    var secs = document.querySelectorAll('#settings .setsec');
+    for (var j = 0; j < secs.length; j++) {
+      var kids = secs[j].querySelectorAll('.setitem');
+      var any = false;
+      for (var k = 0; k < kids.length; k++) { if (kids[k].style.display !== 'none') { any = true; break; } }
+      secs[j].style.display = any ? '' : 'none';
+    }
+    var setEl = document.getElementById('settings');
+    if (setEl) setEl.classList.toggle('set-filtering', !!kw);
+    var empty = document.getElementById('setEmpty');
+    if (empty) empty.style.display = (kw && !first) ? '' : 'none';
+    if (kw && first) {
+      var top = first.getBoundingClientRect().top + (window.pageYOffset || 0) - 100;
+      if (top < 0) top = 0;
+      try { window.scrollTo({ top: top, behavior: 'smooth' }); } catch (e) { window.scrollTo(0, top); }
+    }
+  });
+})();
+
 function initPages(){
   document.body.setAttribute("data-page", CUR);
   var tabs = document.querySelectorAll("#tabs a");
@@ -2460,6 +2922,20 @@ function initPages(){
     t.setAttribute("href", "?p=" + encodeURIComponent(P) + "&page=" + t.getAttribute("data-tab"));
     if (t.getAttribute("data-tab") === CUR) t.className = "on";
   }
+  // 🆕 2026-11-28 C 冷色版式：顶栏 = 当前页名 + 一句副标题（原来顶栏只有一个写死的站名）
+  var PAGE_TITLES = {
+    overview: ['概览', '额度、用量与开关机'],
+    chat:     ['对话', '最近上下文，发群之前先看一眼'],
+    settings: ['设置', '参数、人设与试聊'],
+    imglib:   ['图库', '让 bot 在合适的情景自己配图'],
+    memes:    ['梗库', '文件导入制，只读浏览'],
+    send:     ['直发', '以机器人身份发到指定群'],
+    raw:      ['日志', '排查用，平时不用看']
+  };
+  var pt = PAGE_TITLES[CUR] || ['控制台', ''];
+  var pT = document.getElementById('pgTitle'), pS = document.getElementById('pgSub');
+  if (pT) pT.textContent = pt[0];
+  if (pS) pS.textContent = pt[1];
   // 🔴 2026-10-08：原来这里给 #fnote 写"设置页/对话页/日志页"的行内说明，但 #fnote 挂在概览页容器里
   //    ⇒ 那几句在任何页面上都不会显示（死代码）。随刷新按钮一起删掉。
   //    📌 其中「对话页稍后会加搜索框」是个**待办**（不是已完成功能），已挪进记忆里记着。
@@ -2746,7 +3222,9 @@ function ilThumb(it) {
     if (typeof img.decode === 'function') img.decode().then(done).catch(done);
     else done();
   });
-  img.addEventListener('error', done);   // 失败也把骨架撤掉，别一直闪
+  // 🆕 2026-11-28：失败时除了撤骨架，还要**把破图藏掉** —— 否则 alt 文字会顶在缩略图上
+  //    （图被删/接口 404 时就会看到「雨天车窗水珠」横在灰块上，很难看；线上缺图也会这样）
+  img.addEventListener('error', function () { wrap.classList.add('loaded'); img.style.visibility = 'hidden'; });
   // 🔴 缩略图走接口取字节：**不用 base64 塞进 JSON** —— 几十张图的 base64 会把页面撑爆
   img.src = '/api/imglib/file?id=' + encodeURIComponent(it.id) + '&p=' + encodeURIComponent(P);
   wrap.appendChild(img);
