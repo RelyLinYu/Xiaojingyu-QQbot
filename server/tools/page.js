@@ -1248,6 +1248,46 @@ const PAGE = (opts) => `<!doctype html>
   header.appbar .bar > .spacer { display:none; }
   @media (max-width:899px) { header.appbar .bar { flex-wrap:wrap; align-items:flex-start; } }
 
+  /* ===== 2026-11-28 移动端（390×844 / 768×1024 实测后补的窄屏适配） =====
+     ⚠️ 手机看的就是这份页面，只是窄屏走不同分支；这三处是实测发现的问题：
+       ① 顶部导航横条塞了 7 个图标 + 3 段主题 + 音效，挤成一团；
+       ② 14 天趋势图在 390 宽下，柱顶的调用数字叠成了一串乱码；
+       ③ 图库卡片的「用这张 / 弃用 / 删除」三个按钮挤成两行。 */
+  @media (max-width:899px) {
+    .rail { padding:6px 8px; gap:4px; }
+    .railLogo { width:26px; height:26px; }
+    .railLogo svg { width:17px; height:17px; }
+    .railTabs { gap:1px; }
+    .railTabs a { width:32px; height:32px; border-radius:8px; }
+    .railTabs a svg { width:17px; height:17px; }
+    .railTheme .seg button { width:26px; flex:0 0 26px; font-size:10px; }
+    .railTheme #sfxBtn { display:none; }
+
+    /* ⚠️ 选择器要用真实的图表结构：.ubars > .ubar > u(数字) + .uplot > i(柱) + span(日期) */
+    .ubars { gap:4px; }
+    .ubar u { display:none; }
+    .ubar span { font-size:10px; }
+    /* 三个按钮在 2 列小卡里排不进一行 ⇒ 主操作（用这张）独占一行，弃用/删除 各占一半 */
+    .ilacts { display:flex; flex-wrap:wrap; gap:4px; }
+    .ilacts button { flex:1 1 46%; padding:0 4px; font-size:11px; min-height:30px; }
+    .ilacts button.primary { flex:1 1 100%; }
+
+    header.appbar .bar { padding:14px 14px 12px; }
+    .pagehead h1 { font-size:22px; }
+    .pagehead p { font-size:12px; }
+    .pills { gap:6px; }
+    .pill { height:24px; padding:0 8px; }
+  }
+  @media (max-width:640px) {
+    /* 极窄屏：顶部横条上那条鲸鱼图标先让位，给导航多腾 32px */
+    .railLogo { display:none; }
+  }
+  @media (max-width:560px) {
+    /* 极窄屏：日期标签也放不下，只留柱子（标题行已经写了"这 14 天：N 次调用"） */
+    .ubar span { display:none; }
+    .ubars { margin:8px 0 2px; }
+  }
+
   /* ⑩ 2026-11-28 六页版式（对话 / 设置 / 图库 / 梗库 / 直发 / 日志）
      目标：统一到 C 版式的「发丝线分隔 + 中性白卡 + 松一点的行高」。
      🔴 仍然**只覆写样式**：JS 生成的结构、id、data-* 与事件一个都不动。 */
