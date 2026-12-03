@@ -1555,6 +1555,33 @@ const PAGE = (opts) => `<!doctype html>
 
   /* ---------- 图库网格：更密（一屏能看更多张）---------- */
   .ilgrid { grid-template-columns:repeat(auto-fill,minmax(180px,1fr)) !important; gap:10px; }
+  /* 🆕 2026-12-04：图库**表格化**（对齐样张：图 | 描述 | 大小 | 用过 | 状态 | 操作）。
+     容器加 .iltablewrap 就退化成常规块流，不再走上面的卡片网格。 */
+  .ilgrid.iltablewrap { display:block !important; }
+  .ilthead, .ilrow { display:grid; grid-template-columns:76px minmax(0,1fr) 76px 64px 88px 200px;
+                     gap:10px; align-items:center; }
+  .ilthead { font-size:12px; color:var(--text-3); background:var(--surface-2);
+             border-radius:10px; padding:8px 10px; }
+  .ilthead .ilnum { text-align:right; }
+  .ilthead .ilst { text-align:center; }
+  .ilthead .ilact { text-align:right; }
+  .ilrow { padding:8px 10px; border-top:1px solid var(--hairline); }
+  .ilrow:hover { background:var(--surface-2); }
+  .ilrow .ilthumbcell .thumb { width:64px; height:64px; border-radius:8px; overflow:hidden; position:relative;
+                               display:block; background:var(--bg-sunken); }
+  .ilrow .ilthumbcell .thumb img { width:100%; height:100%; object-fit:cover; opacity:0; }
+  .ilrow .ilthumbcell .thumb.loaded img { opacity:1; }
+  .ildesc .t { font-size:12.5px; color:var(--text); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .ilnum { text-align:right; font-variant-numeric:tabular-nums; font-size:12.5px; color:var(--text-secondary); }
+  .ilst { text-align:center; }
+  .ilact { display:flex; gap:4px; justify-content:flex-end; }
+  .ilact button { flex:0 0 auto; white-space:nowrap; padding:4px 10px; min-height:26px; font-size:12px; border-radius:8px; }
+  @media (max-width:900px) {
+    /* 窄屏保住 图/描述/操作，砍 大小·用过·状态 */
+    .ilthead, .ilrow { grid-template-columns:64px minmax(0,1fr) 150px; }
+    .ilthead .ilnum, .ilthead .ilst, .ilrow .ilnum, .ilrow .ilst { display:none; }
+    .ilrow .ilthumbcell .thumb { width:52px; height:52px; }
+  }
   /* 元信息（"114KB · 用过 0 次"）不许折成两行 —— 卡片一窄它就断行，看着很碎 */
   .ilmeta .s { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   /* 卡片边界加强一档：柔和浅蓝下原描边太淡，违反"卡片界限必须一眼可辨" */
@@ -3660,40 +3687,48 @@ function ilThumb(it) {
 }
 
 function ilCard(it) {
-  var card = document.createElement('div');
-  card.className = 'ilcard';
-  card.appendChild(ilThumb(it));
+  // 🆕 2026-12-04（用户：「我说梗库你就只做梗库是吧」）—— 图库原来还是"一张图一张卡"，
+  //   和给用户看过的 C 版样张（缩略图 | 描述 | 大小 | 用过 | 状态 | 操作 六列）不符。
+  //   ⇒ 改成表格行。**描述不再是行内 textarea**（塞进表格会被挤成一条窄缝），
+  //     改成「改描述」按钮 → 自绘弹窗编辑（失焦自动保存那套逻辑保留在 ilSaveDesc 里）。
+  var row = document.createElement('div');
+  row.className = 'ilrow';
 
-  var meta = document.createElement('div');
-  meta.className = 'ilmeta';
+  var c1 = document.createElement('div');
+  c1.className = 'ilthumbcell';
+  c1.appendChild(ilThumb(it));
+  row.appendChild(c1);
 
+  var c2 = document.createElement('div');
+  c2.className = 'ildesc';
+  var t = document.createElement('div');
+  t.className = 't';
+  t.textContent = it.desc || '（还没有描述）';
+  t.title = it.desc || '还没有描述';
+  c2.appendChild(t);
+  row.appendChild(c2);
 
-  var s = document.createElement('div');
-  s.className = 's';
+  var c3 = document.createElement('div');
+  c3.className = 'ilnum';
+  c3.textContent = (it.bytes / 1024).toFixed(0) + ' KB';
+  row.appendChild(c3);
+
+  var c4 = document.createElement('div');
+  c4.className = 'ilnum';
+  c4.textContent = (it.used || 0) + ' 次';
+  row.appendChild(c4);
+
+  var c5 = document.createElement('div');
+  c5.className = 'ilst';
+  var bd = document.createElement('span');
+  bd.className = 'badge ' + (it.status === 'rejected' ? 'off' : 'ok');
   // 2026-12-04 用户：图库不要审核，只有 使用 / 禁用 / 删除 三态
-  s.textContent = (it.status === 'rejected' ? '🚫 已禁用' : it.status === 'pending' ? '⏳ 待确认' : '✅ 使用中')
-    + '　' + (it.bytes / 1024).toFixed(0) + 'KB　用过 ' + (it.used || 0) + ' 次';
-  meta.appendChild(s);
-
-  // 🆕 2026-12-04 用户：原来"一条固定 AI 文案 + 一条可编辑"两行 ⇒ 改成**单行可编辑**，
-  //   行高随内容自适应（把整段描述露出来），**失焦自动保存**（不用再点按钮）。
-  var inp = document.createElement('textarea');
-  inp.rows = 1;
-  inp.placeholder = '给这张图补一句描述（改完点别处就自动保存）';
-  inp.value = it.desc || '';
-  var fit = function () { inp.style.height = 'auto'; inp.style.height = Math.max(34, inp.scrollHeight) + 'px'; };
-  inp.addEventListener('input', fit);
-  inp.addEventListener('blur', function () {
-    var v = String(inp.value || '');
-    if (v === String(it.desc || '')) return;           // 没改就别发请求
-    it.desc = v;
-    ilSaveDesc(it.id, it.status, v);
-  });
-  meta.appendChild(inp);
-  setTimeout(fit, 0);                                   // 插进 DOM 后按内容撑高
+  bd.textContent = it.status === 'rejected' ? '已禁用' : (it.status === 'pending' ? '待确认' : '使用中');
+  c5.appendChild(bd);
+  row.appendChild(c5);
 
   var acts = document.createElement('div');
-  acts.className = 'ilacts';
+  acts.className = 'ilact';
   var mk = function (label, cls, fn) {
     var b = document.createElement('button');
     b.type = 'button';
@@ -3703,13 +3738,22 @@ function ilCard(it) {
     acts.appendChild(b);
     return b;
   };
-  if (it.status !== 'approved') mk('使用', 'sm primary', function () { ilSet(it.id, 'approved', inp.value); });
-  if (it.status !== 'rejected') mk('禁用', 'sm', function () { ilSet(it.id, 'rejected', inp.value); });
+  mk('改描述', 'sm', function () {
+    uiPrompt('这张图的描述（AI 挑图就看它）', it.desc || '').then(function (v) {
+      if (v === null || v === undefined) return;
+      var s = String(v).trim();
+      if (s === String(it.desc || '')) return;
+      it.desc = s;
+      ilSaveDesc(it.id, it.status, s);
+      renderImgLib();
+    }).catch(function () {});
+  });
+  if (it.status !== 'approved') mk('使用', 'sm primary', function () { ilSet(it.id, 'approved', it.desc || ''); });
+  if (it.status !== 'rejected') mk('禁用', 'sm', function () { ilSet(it.id, 'rejected', it.desc || ''); });
   mk('删除', 'sm danger', function () { ilRemove(it.id); });
-  meta.appendChild(acts);
+  row.appendChild(acts);
 
-  card.appendChild(meta);
-  return card;
+  return row;
 }
 
 function renderImgLib() {
@@ -3735,6 +3779,13 @@ function renderImgLib() {
     grid.appendChild(p);
     return;
   }
+  // 🆕 2026-12-04：表格化 —— 加表头 + 切容器样式（.iltablewrap 把它从卡片网格变成一行一条）
+  grid.classList.add('iltablewrap');
+  var head = document.createElement('div');
+  head.className = 'ilthead';
+  head.innerHTML = '<div>图</div><div>描述</div><div class="ilnum">大小</div>'
+    + '<div class="ilnum">用过</div><div class="ilst">状态</div><div class="ilact">操作</div>';
+  grid.appendChild(head);
   for (var i = 0; i < list.length; i++) grid.appendChild(ilCard(list[i]));
 }
 
