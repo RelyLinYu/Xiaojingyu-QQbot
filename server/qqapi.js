@@ -216,6 +216,43 @@ async function recallGroupMessage(groupOpenid, messageId) {
 }
 
 // ---------- 群聊 ----------
+// 🆕 2026-12-04 能力预检用：查机器人在这个群里的身份与收消息范围
+//
+//   官方：GET /v2/groups/{group_openid}/bot_state
+//     → member_role（member/admin/owner）、recv_msg_setting、allow_proactive_msg
+//   为什么要它：用户要求"每个功能先标记需要的能力，缺了就说清缺哪个"。
+//     "禁言/解禁要群管理员身份"、"不 @ 也干活要群全量消息" —— 这两件**能主动问**；
+//     而"踢人"没得查，只能靠 40103011 / 40103012 事后判（见 caps.js）。
+//
+//   ⚠️ 失败一律返回 { ok:false }，**绝不抛** —— 能力查询坏了不能影响回话。
+//   ⚠️ 别用 GET .../members/{openid} 探权限：实测报 40012010「应用无接口访问权限」。
+async function getBotState(groupOpenid) {
+  if (!groupOpenid) return { ok: false, detail: '缺少 group_openid' };
+  try {
+    const token = await getAccessToken();
+    const res = await fetch(`https://api.bot.qq.com/v2/groups/${groupOpenid}/bot_state`, {
+      method: 'GET',
+      headers: { Authorization: `QQBot ${token}` },
+      signal: AbortSignal.timeout(12000),
+    });
+    const text = await res.text();
+    let j = {};
+    try { j = text ? JSON.parse(text) : {}; } catch { j = {}; }
+    if (!res.ok || (j && j.code != null && j.code !== 0)) {
+      return { ok: false, status: res.status, code: j && j.code != null ? j.code : null, detail: String(text).slice(0, 200) };
+    }
+    return {
+      ok: true,
+      memberRole: String(j.member_role || ''),
+      recvMsgSetting: String(j.recv_msg_setting || ''),
+      allowProactive: !!j.allow_proactive_msg,
+      raw: j,
+    };
+  } catch (e) {
+    return { ok: false, detail: (e && e.name) + ': ' + (e && e.message) };
+  }
+}
+
 // quoteRefId：要**引用**的消息 ID（REFIDX_...），来自对方消息的 message_scene.ext 里的 msg_idx。
 // ⚠️ 它和 msg_id 是两回事：
 //    msg_id（形如 ROBOT1.0_...）只用于"被动回复"，本身不显示引用；
@@ -303,4 +340,6 @@ module.exports = {
   sendGroupMedia,
   sendPrivateMedia,
   recallGroupMessage,
+  // 🆕 能力预检（caps.js 用）
+  getBotState,
 };
