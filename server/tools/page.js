@@ -1558,7 +1558,7 @@ const PAGE = (opts) => `<!doctype html>
   /* 🆕 2026-12-04：图库**表格化**（对齐样张：图 | 描述 | 大小 | 用过 | 状态 | 操作）。
      容器加 .iltablewrap 就退化成常规块流，不再走上面的卡片网格。 */
   .ilgrid.iltablewrap { display:block !important; }
-  .ilthead, .ilrow { display:grid; grid-template-columns:76px minmax(0,1fr) 76px 64px 88px 200px;
+  .ilthead, .ilrow { display:grid; grid-template-columns:128px minmax(0,1fr) 76px 64px 88px 200px;
                      gap:10px; align-items:center; }
   .ilthead { font-size:12px; color:var(--text-3); background:var(--surface-2);
              border-radius:10px; padding:8px 10px; }
@@ -1567,8 +1567,18 @@ const PAGE = (opts) => `<!doctype html>
   .ilthead .ilact { text-align:right; }
   .ilrow { padding:8px 10px; border-top:1px solid var(--hairline); }
   .ilrow:hover { background:var(--surface-2); }
-  .ilrow .ilthumbcell .thumb { width:64px; height:64px; border-radius:8px; overflow:hidden; position:relative;
-                               display:block; background:var(--bg-sunken); }
+  .ilrow .ilthumbcell .thumb { width:112px; height:112px; border-radius:10px; overflow:hidden; position:relative;
+                               display:block; background:var(--bg-sunken); cursor:zoom-in; }
+  .ilrow .ilthumbcell .thumb:hover { box-shadow:0 0 0 2px var(--accent); }
+  /* 看大图（点缩略图弹层）——缩略图太小看不清，必须能放大看原图 */
+  .uilook { position:fixed; inset:0; background:rgba(17,26,38,.72); display:flex; align-items:center;
+            justify-content:center; z-index:9999; padding:24px; cursor:zoom-out; }
+  .uilook img { max-width:92vw; max-height:88vh; border-radius:12px; background:#fff;
+                box-shadow:0 24px 60px rgba(0,0,0,.45); }
+  .uilook .cap { position:absolute; bottom:16px; left:0; right:0; text-align:center;
+                 color:#fff; font-size:12.5px; opacity:.85; padding:0 24px; }
+  /* 多行输入框（改描述用）：单行框只看得见几个字 —— 用户截图指出的就是这条 */
+  .uitextarea { min-height:132px; line-height:1.65; font-size:13.5px; resize:vertical; font-family:inherit; }
   .ilrow .ilthumbcell .thumb img { width:100%; height:100%; object-fit:cover; opacity:0; }
   .ilrow .ilthumbcell .thumb.loaded img { opacity:1; }
   .ildesc .t { font-size:12.5px; color:var(--text); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
@@ -2042,7 +2052,16 @@ function uiModal(opt) {
     card.appendChild(title);
 
     var input = null;
-    if (opt.input) {
+    if (opt.textarea) {
+      // 🆕 2026-12-04（用户截图：「这个改描述就一行几个字的可视空间」）
+      //   原来只有单行 input ⇒ 描述一长就只能看到几个字。这里支持多行，Enter 换行、Ctrl+Enter 保存。
+      input = document.createElement('textarea');
+      input.className = 'uiinput uitextarea';
+      input.rows = opt.rows || 5;
+      input.value = (opt.value == null) ? '' : String(opt.value);
+      if (opt.placeholder) input.placeholder = opt.placeholder;
+      card.appendChild(input);
+    } else if (opt.input) {
       input = document.createElement('input');
       input.type = 'text';
       input.className = 'uiinput';
@@ -2070,8 +2089,8 @@ function uiModal(opt) {
     if (window.requestAnimationFrame) requestAnimationFrame(function () { mask.classList.add('in'); });
     else mask.classList.add('in');
 
-    function cancelVal() { return opt.input ? null : false; }
-    function okVal() { return opt.input ? (input.value || '').trim() : true; }
+    function cancelVal() { return opt.input || opt.textarea ? null : false; }
+    function okVal() { return opt.input || opt.textarea ? (input.value || '').trim() : true; }
     function close(val) {
       document.removeEventListener('keydown', onKey, true);
       // 🆕 退场 120ms（比进场快），动画结束/超时才真正移除，避免"点了没反应"的错觉
@@ -2083,7 +2102,11 @@ function uiModal(opt) {
     }
     function onKey(ev) {
       if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); close(cancelVal()); }
-      else if (ev.key === 'Enter') { ev.preventDefault(); ev.stopPropagation(); close(okVal()); }
+      else if (ev.key === 'Enter') {
+        // 多行框里 Enter = 换行；只有 Ctrl/Cmd+Enter 才保存（否则写描述时永远打不了换行）
+        if (opt.textarea && !ev.ctrlKey && !ev.metaKey) return;
+        ev.preventDefault(); ev.stopPropagation(); close(okVal());
+      }
     }
     btnCancel.onclick = function () { close(cancelVal()); };
     btnOk.onclick = function () { close(okVal()); };
@@ -3688,15 +3711,17 @@ function ilThumb(it) {
 
 function ilCard(it) {
   // 🆕 2026-12-04（用户：「我说梗库你就只做梗库是吧」）—— 图库原来还是"一张图一张卡"，
-  //   和给用户看过的 C 版样张（缩略图 | 描述 | 大小 | 用过 | 状态 | 操作 六列）不符。
-  //   ⇒ 改成表格行。**描述不再是行内 textarea**（塞进表格会被挤成一条窄缝），
-  //     改成「改描述」按钮 → 自绘弹窗编辑（失焦自动保存那套逻辑保留在 ilSaveDesc 里）。
+  //   和给用户看过的 C 版样张（缩略图 | 描述 | 大小 | 用过 | 状态 | 操作 六列）不符 ⇒ 改成表格行。
+  //   **描述不再是行内 textarea**（塞进表格会挤成一条窄缝），改成「改描述」按钮 → 多行弹窗。
   var row = document.createElement('div');
   row.className = 'ilrow';
 
   var c1 = document.createElement('div');
   c1.className = 'ilthumbcell';
   c1.appendChild(ilThumb(it));
+  // 点缩略图看原图（112px 的方块只够认个大概，用户明确说"太小看不清"）
+  c1.onclick = function () { ilLook(it); };
+  c1.title = '点一下看大图';
   row.appendChild(c1);
 
   var c2 = document.createElement('div');
@@ -3739,7 +3764,15 @@ function ilCard(it) {
     return b;
   };
   mk('改描述', 'sm', function () {
-    uiPrompt('这张图的描述（AI 挑图就看它）', it.desc || '').then(function (v) {
+    // 多行 + 宽一点：描述常常是一整句话，单行框只看得见几个字（用户截图指出的就是这个）
+    uiModal({
+      title: '这张图的描述（AI 挑图就看它）',
+      textarea: true,
+      rows: 6,
+      value: it.desc || '',
+      okText: '保存',
+      placeholder: '一句话说清：画的是什么、什么情绪/场合适合发。别超过 200 字。'
+    }).then(function (v) {
       if (v === null || v === undefined) return;
       var s = String(v).trim();
       if (s === String(it.desc || '')) return;
@@ -3754,6 +3787,28 @@ function ilCard(it) {
   row.appendChild(acts);
 
   return row;
+}
+
+function ilLook(it) {
+  // 放大看原图（点击缩略图）。点任何地方 / Esc 关闭。
+  var mask = document.createElement('div');
+  mask.className = 'uilook';
+  var img = document.createElement('img');
+  img.alt = it.desc || it.id;
+  img.src = '/api/imglib/file?id=' + encodeURIComponent(it.id) + '&p=' + encodeURIComponent(P);
+  var cap = document.createElement('div');
+  cap.className = 'cap';
+  cap.textContent = (it.desc || '') + '　·　' + (it.bytes / 1024).toFixed(0) + 'KB（点任意处关闭）';
+  mask.appendChild(img);
+  mask.appendChild(cap);
+  var close = function () {
+    document.removeEventListener('keydown', onKey, true);
+    if (mask.parentNode) mask.parentNode.removeChild(mask);
+  };
+  var onKey = function (ev) { if (ev.key === 'Escape') { ev.stopPropagation(); close(); } };
+  mask.onclick = close;
+  document.addEventListener('keydown', onKey, true);
+  document.body.appendChild(mask);
 }
 
 function renderImgLib() {

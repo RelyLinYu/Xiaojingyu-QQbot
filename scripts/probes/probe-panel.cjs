@@ -235,7 +235,29 @@ function scriptBlocks(html) {
   }
 
   // ============================================================
-  u.group('⑧ /outbox：没配 token → 404；token 错 → 401；对了 → items + nextSince');
+  u.group('⑨ 图库/梗库是表格（用户两次指出「货不对板」）');
+  // ============================================================
+  {
+    // 梗库：六列表头 + 行
+    u.has('梗库有表头 .mthead', htmls.memes, 'mthead');
+    u.has('梗库行是 .mtr 网格', ov, "'<div class=\"mtr\">'");
+    u.has('梗库表头函数存在', ov, 'function memeHeadHtml');
+    // 图库：容器加 iltablewrap 才从卡片网格变表格
+    u.has('图库容器会切 .iltablewrap', ov, 'iltablewrap');
+    u.has('图库有表头 .ilthead', ov, 'ilthead');
+    u.has('图库行是 .ilrow', ov, 'ilrow');
+    u.has('图库描述改成多行弹窗（textarea: true）', ov, 'textarea: true');
+    u.has('多行输入框有样式 .uitextarea', ov, '.uitextarea');
+    // 缩略图不能太小：用户明确说"太小看不清"⇒ 必须能给大图
+    u.has('点缩略图能看原图（ilLook）', ov, 'function ilLook');
+    u.has('大图预览层样式 .uilook', ov, '.uilook');
+    // 缩略图尺寸：低于 96px 就属于"看不清"
+    const m = /\.ilrow \.ilthumbcell \.thumb \{ width:(\d+)px/.exec(ov);
+    u.ok('缩略图宽度 >=96px', !!m && Number(m[1]) >= 96, m ? m[1] + 'px' : '没找到规则');
+  }
+
+  // ============================================================
+  u.group('⑩ /outbox：没配 token → 404；token 错 → 401；对了 → items + nextSince');
   // ============================================================
   {
     const r404 = await httpGet(portNoTok, '/outbox?since=0');
