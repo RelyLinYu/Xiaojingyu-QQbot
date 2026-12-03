@@ -14,9 +14,14 @@
 //  输出：JSON，含"设定值 / 机器人读到的值 / 面板会显示的值 / 是否一致"
 // ============================================================
 const path = require('path');
-const settings = require('./settings');
-const budget = require('./budget');
-const cfg = require('./config');
+// 🔴 2026-12-04 修：原来写成 require('./settings') —— `require` 的相对路径是**相对脚本文件**，
+//   不是 cwd。而这个探针的用法是"复制到 /tmp、再 cd 到 /opt/xiaolanjing 跑"，
+//   于是 /tmp/probe-limits.cjs 会去找 /tmp/settings ⇒ **照文档跑必崩**（这工具从没真跑通过）。
+//   正解：从 APP_DIR / cwd 找模块 —— 这正是"用机器人自己的环境读一次"的本意。
+const ROOT = process.env.APP_DIR || process.cwd();
+const settings = require(path.join(ROOT, 'settings'));
+const budget = require(path.join(ROOT, 'budget'));
+const cfg = require(path.join(ROOT, 'config'));
 
 const out = {
   cwd: process.cwd(),
