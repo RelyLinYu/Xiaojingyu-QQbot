@@ -235,25 +235,27 @@ function scriptBlocks(html) {
   }
 
   // ============================================================
-  u.group('⑨ 图库/梗库是表格（用户两次指出「货不对板」）');
+  u.group('⑨ 图库是**格子图**、梗库是表格（用户两次改口径，别再退回去）');
   // ============================================================
   {
     // 梗库：六列表头 + 行
     u.has('梗库有表头 .mthead', htmls.memes, 'mthead');
     u.has('梗库行是 .mtr 网格', ov, "'<div class=\"mtr\">'");
     u.has('梗库表头函数存在', ov, 'function memeHeadHtml');
-    // 图库：容器加 iltablewrap 才从卡片网格变表格
-    u.has('图库容器会切 .iltablewrap', ov, 'iltablewrap');
-    u.has('图库有表头 .ilthead', ov, 'ilthead');
-    u.has('图库行是 .ilrow', ov, 'ilrow');
-    u.has('图库描述改成多行弹窗（textarea: true）', ov, 'textarea: true');
-    u.has('多行输入框有样式 .uitextarea', ov, '.uitextarea');
-    // 缩略图不能太小：用户明确说"太小看不清"⇒ 必须能给大图
-    u.has('点缩略图能看原图（ilLook）', ov, 'function ilLook');
-    u.has('大图预览层样式 .uilook', ov, '.uilook');
-    // 缩略图尺寸：低于 96px 就属于"看不清"
-    const m = /\.ilrow \.ilthumbcell \.thumb \{ width:(\d+)px/.exec(ov);
-    u.ok('缩略图宽度 >=96px', !!m && Number(m[1]) >= 96, m ? m[1] + 'px' : '没找到规则');
+    // 图库：格子图（2026-12-04 用户拍板「还是改成格子图，图片密度高」）
+    u.has('图库格子用 .ilcell', ov, "className = 'ilcell'");
+    u.notHas('图库不再插表头', ov, 'grid.appendChild(head)');
+    u.notHas('图库不再切 .iltablewrap', ov, "grid.classList.add('iltablewrap')");
+    u.has('格子上挂状态角标 .ilflag', ov, "className = 'ilflag");
+    u.has('格子上挂用过次数 .iluse', ov, "className = 'iluse");
+    // 密度：一列 <=140px 才算"密度高"
+    const m = /\.ilgrid \{ grid-template-columns:repeat\(auto-fill,minmax\((\d+)px/.exec(ov);
+    u.ok('图库每列 <=140px（密度）', !!m && Number(m[1]) <= 140, m ? m[1] + 'px' : '没找到规则');
+    // 操作在大图里：点格子能看原图 + 改描述/启停/删除
+    u.has('点格子能看原图（ilLook）', ov, 'function ilLook');
+    u.has('大图里能改描述（多行 textarea 模式）', ov, 'textarea: true');
+    u.has('大图里能设使用中/禁用/删除', ov, 'uilookbar');
+    u.has('多行输入框样式 .uitextarea', ov, '.uitextarea');
   }
 
   // ============================================================

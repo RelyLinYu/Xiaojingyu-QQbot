@@ -1553,31 +1553,33 @@ const PAGE = (opts) => `<!doctype html>
   .ildrop b { font-size:13.5px; }
   .ildrop span { font-size:12.5px; color:var(--text-tertiary); }
 
-  /* ---------- 图库网格：更密（一屏能看更多张）---------- */
-  .ilgrid { grid-template-columns:repeat(auto-fill,minmax(180px,1fr)) !important; gap:10px; }
-  /* 🆕 2026-12-04：图库**表格化**（对齐样张：图 | 描述 | 大小 | 用过 | 状态 | 操作）。
-     容器加 .iltablewrap 就退化成常规块流，不再走上面的卡片网格。 */
-  .ilgrid.iltablewrap { display:block !important; }
-  .ilthead, .ilrow { display:grid; grid-template-columns:128px minmax(0,1fr) 76px 64px 88px 200px;
-                     gap:10px; align-items:center; }
-  .ilthead { font-size:12px; color:var(--text-3); background:var(--surface-2);
-             border-radius:10px; padding:8px 10px; }
-  .ilthead .ilnum { text-align:right; }
-  .ilthead .ilst { text-align:center; }
-  .ilthead .ilact { text-align:right; }
-  .ilrow { padding:8px 10px; border-top:1px solid var(--hairline); }
-  .ilrow:hover { background:var(--surface-2); }
-  .ilrow .ilthumbcell .thumb { width:112px; height:112px; border-radius:10px; overflow:hidden; position:relative;
-                               display:block; background:var(--bg-sunken); cursor:zoom-in; }
-  .ilrow .ilthumbcell .thumb:hover { box-shadow:0 0 0 2px var(--accent); }
-  /* 看大图（点缩略图弹层）——缩略图太小看不清，必须能放大看原图 */
+  /* ---------- 图库：**缩略图格子**（2026-12-04 用户拍板「还是改成格子图，图片密度高」）----------
+     格子只负责"看"，操作全挪进点开的大图里 ⇒ 一屏能塞下更多张。
+     密度档位：132px 一列，1120 宽约 7 列、1440 宽约 9 列。 */
+  .ilgrid { grid-template-columns:repeat(auto-fill,minmax(118px,1fr)) !important; gap:8px; align-items:start; }
+  .ilcell { position:relative; aspect-ratio:1/1; border-radius:10px; overflow:hidden;
+            background:var(--bg-sunken); border:1px solid var(--border); cursor:zoom-in; }
+  .ilcell:hover { box-shadow:0 0 0 2px var(--accent); border-color:transparent; }
+  .ilcell .thumb { position:absolute; inset:0; }
+  .ilcell .thumb img { width:100%; height:100%; object-fit:cover; opacity:0; }
+  .ilcell .thumb.loaded img { opacity:1; }
+  .ilcell.off .thumb img { filter:grayscale(1); opacity:.6; }
+  .ilflag { position:absolute; left:6px; top:6px; z-index:2; font-size:11px; line-height:1;
+            padding:4px 6px; border-radius:6px; background:rgba(255,255,255,.92);
+            color:var(--success); font-weight:600; }
+  .ilflag.off { color:var(--text-tertiary); }
+  .iluse { position:absolute; right:6px; bottom:6px; z-index:2; font-size:11px; line-height:1;
+           padding:4px 6px; border-radius:6px; background:rgba(255,255,255,.92); color:var(--text-secondary); }
+  /* 大图弹层里的操作条 */
+  .uilookbox { display:flex; flex-direction:column; align-items:center; gap:12px; max-height:92vh; }
+  .uilookbar { display:flex; gap:8px; flex-wrap:wrap; justify-content:center; }
+  /* 大图弹层（点格子）—— 缩略图只够认个大概，点开看原图并在此做操作 */
   .uilook { position:fixed; inset:0; background:rgba(17,26,38,.72); display:flex; align-items:center;
-            justify-content:center; z-index:9999; padding:24px; cursor:zoom-out; }
-  .uilook img { max-width:92vw; max-height:88vh; border-radius:12px; background:#fff;
+            justify-content:center; z-index:9999; padding:24px; }
+  .uilook img { max-width:92vw; max-height:76vh; border-radius:12px; background:#fff;
                 box-shadow:0 24px 60px rgba(0,0,0,.45); }
-  .uilook .cap { position:absolute; bottom:16px; left:0; right:0; text-align:center;
-                 color:#fff; font-size:12.5px; opacity:.85; padding:0 24px; }
-  /* 多行输入框（改描述用）：单行框只看得见几个字 —— 用户截图指出的就是这条 */
+  .uilook .cap { color:#fff; font-size:12.5px; opacity:.85; text-align:center; padding:0 24px; max-width:92vw; }
+  .uilookbar button { background:rgba(255,255,255,.94); border-color:transparent; }
   .uitextarea { min-height:132px; line-height:1.65; font-size:13.5px; resize:vertical; font-family:inherit; }
   .ilrow .ilthumbcell .thumb img { width:100%; height:100%; object-fit:cover; opacity:0; }
   .ilrow .ilthumbcell .thumb.loaded img { opacity:1; }
@@ -3710,67 +3712,70 @@ function ilThumb(it) {
 }
 
 function ilCard(it) {
-  // 🆕 2026-12-04（用户：「我说梗库你就只做梗库是吧」）—— 图库原来还是"一张图一张卡"，
-  //   和给用户看过的 C 版样张（缩略图 | 描述 | 大小 | 用过 | 状态 | 操作 六列）不符 ⇒ 改成表格行。
-  //   **描述不再是行内 textarea**（塞进表格会挤成一条窄缝），改成「改描述」按钮 → 多行弹窗。
-  var row = document.createElement('div');
-  row.className = 'ilrow';
+  // 🆕 2026-12-04 用户拍板：「还是改成格子图，图片密度高」
+  //   ⇒ 图库回到**缩略图格子**（一屏尽量多），描述/操作不再占行：
+  //      · 图上只挂两个角标：状态 + 用过次数（信息量的性价比最高）
+  //      · 点格子 = 弹大图，**所有操作（改描述/使用/禁用/删除）都在大图里**做
+  //   这样"看"和"管"分开：列表负责密度，详情负责操作。
+  var cell = document.createElement('div');
+  cell.className = 'ilcell' + (it.status === 'rejected' ? ' off' : '');
+  cell.title = (it.desc || '还没有描述') + '（点一下看大图 / 改描述 / 删）';
 
-  var c1 = document.createElement('div');
-  c1.className = 'ilthumbcell';
-  c1.appendChild(ilThumb(it));
-  // 点缩略图看原图（112px 的方块只够认个大概，用户明确说"太小看不清"）
-  c1.onclick = function () { ilLook(it); };
-  c1.title = '点一下看大图';
-  row.appendChild(c1);
+  cell.appendChild(ilThumb(it));
 
-  var c2 = document.createElement('div');
-  c2.className = 'ildesc';
-  var t = document.createElement('div');
-  t.className = 't';
-  t.textContent = it.desc || '（还没有描述）';
-  t.title = it.desc || '还没有描述';
-  c2.appendChild(t);
-  row.appendChild(c2);
+  var st = document.createElement('span');
+  st.className = 'ilflag ' + (it.status === 'rejected' ? 'off' : 'ok');
+  st.textContent = it.status === 'rejected' ? '已禁用' : (it.status === 'pending' ? '待确认' : '使用中');
+  cell.appendChild(st);
 
-  var c3 = document.createElement('div');
-  c3.className = 'ilnum';
-  c3.textContent = (it.bytes / 1024).toFixed(0) + ' KB';
-  row.appendChild(c3);
+  var used = document.createElement('span');
+  used.className = 'iluse';
+  used.textContent = '用过 ' + (it.used || 0) + ' 次';
+  cell.appendChild(used);
 
-  var c4 = document.createElement('div');
-  c4.className = 'ilnum';
-  c4.textContent = (it.used || 0) + ' 次';
-  row.appendChild(c4);
+  cell.onclick = function () { ilLook(it); };
+  return cell;
+}
 
-  var c5 = document.createElement('div');
-  c5.className = 'ilst';
-  var bd = document.createElement('span');
-  bd.className = 'badge ' + (it.status === 'rejected' ? 'off' : 'ok');
-  // 2026-12-04 用户：图库不要审核，只有 使用 / 禁用 / 删除 三态
-  bd.textContent = it.status === 'rejected' ? '已禁用' : (it.status === 'pending' ? '待确认' : '使用中');
-  c5.appendChild(bd);
-  row.appendChild(c5);
+function ilLook(it) {
+  // 大图 + **操作区**：格子图只负责"看"，改描述/启停/删除都在这里做（用户要密度，操作就挪进详情）。
+  var mask = document.createElement('div');
+  mask.className = 'uilook';
 
-  var acts = document.createElement('div');
-  acts.className = 'ilact';
+  var box = document.createElement('div');
+  box.className = 'uilookbox';
+
+  var img = document.createElement('img');
+  img.alt = it.desc || it.id;
+  img.src = '/api/imglib/file?id=' + encodeURIComponent(it.id) + '&p=' + encodeURIComponent(P);
+
+  var cap = document.createElement('div');
+  cap.className = 'cap';
+  cap.textContent = (it.desc || '（还没有描述）') + '　·　'
+    + (it.bytes / 1024).toFixed(0) + 'KB · 用过 ' + (it.used || 0) + ' 次';
+
+  var bar = document.createElement('div');
+  bar.className = 'uilookbar';
+
+  var close = function () {
+    document.removeEventListener('keydown', onKey, true);
+    if (mask.parentNode) mask.parentNode.removeChild(mask);
+  };
+  var onKey = function (ev) { if (ev.key === 'Escape') { ev.stopPropagation(); close(); } };
+
   var mk = function (label, cls, fn) {
     var b = document.createElement('button');
     b.type = 'button';
     b.className = cls;
     b.textContent = label;
-    b.onclick = fn;
-    acts.appendChild(b);
-    return b;
+    b.onclick = function (ev) { ev.stopPropagation(); fn(); };
+    bar.appendChild(b);
   };
   mk('改描述', 'sm', function () {
-    // 多行 + 宽一点：描述常常是一整句话，单行框只看得见几个字（用户截图指出的就是这个）
+    close();
     uiModal({
       title: '这张图的描述（AI 挑图就看它）',
-      textarea: true,
-      rows: 6,
-      value: it.desc || '',
-      okText: '保存',
+      textarea: true, rows: 6, value: it.desc || '', okText: '保存',
       placeholder: '一句话说清：画的是什么、什么情绪/场合适合发。别超过 200 字。'
     }).then(function (v) {
       if (v === null || v === undefined) return;
@@ -3781,32 +3786,17 @@ function ilCard(it) {
       renderImgLib();
     }).catch(function () {});
   });
-  if (it.status !== 'approved') mk('使用', 'sm primary', function () { ilSet(it.id, 'approved', it.desc || ''); });
-  if (it.status !== 'rejected') mk('禁用', 'sm', function () { ilSet(it.id, 'rejected', it.desc || ''); });
-  mk('删除', 'sm danger', function () { ilRemove(it.id); });
-  row.appendChild(acts);
+  if (it.status !== 'approved') mk('设为使用中', 'sm primary', function () { close(); ilSet(it.id, 'approved', it.desc || ''); });
+  if (it.status !== 'rejected') mk('禁用', 'sm', function () { close(); ilSet(it.id, 'rejected', it.desc || ''); });
+  mk('删除', 'sm danger', function () { close(); ilRemove(it.id); });
+  mk('关闭', 'sm', close);
 
-  return row;
-}
-
-function ilLook(it) {
-  // 放大看原图（点击缩略图）。点任何地方 / Esc 关闭。
-  var mask = document.createElement('div');
-  mask.className = 'uilook';
-  var img = document.createElement('img');
-  img.alt = it.desc || it.id;
-  img.src = '/api/imglib/file?id=' + encodeURIComponent(it.id) + '&p=' + encodeURIComponent(P);
-  var cap = document.createElement('div');
-  cap.className = 'cap';
-  cap.textContent = (it.desc || '') + '　·　' + (it.bytes / 1024).toFixed(0) + 'KB（点任意处关闭）';
-  mask.appendChild(img);
-  mask.appendChild(cap);
-  var close = function () {
-    document.removeEventListener('keydown', onKey, true);
-    if (mask.parentNode) mask.parentNode.removeChild(mask);
-  };
-  var onKey = function (ev) { if (ev.key === 'Escape') { ev.stopPropagation(); close(); } };
-  mask.onclick = close;
+  box.appendChild(img);
+  box.appendChild(cap);
+  box.appendChild(bar);
+  mask.appendChild(box);
+  // 点空白处关闭；点图/按钮不关
+  mask.onclick = function (ev) { if (ev.target === mask) close(); };
   document.addEventListener('keydown', onKey, true);
   document.body.appendChild(mask);
 }
@@ -3834,13 +3824,9 @@ function renderImgLib() {
     grid.appendChild(p);
     return;
   }
-  // 🆕 2026-12-04：表格化 —— 加表头 + 切容器样式（.iltablewrap 把它从卡片网格变成一行一条）
-  grid.classList.add('iltablewrap');
-  var head = document.createElement('div');
-  head.className = 'ilthead';
-  head.innerHTML = '<div>图</div><div>描述</div><div class="ilnum">大小</div>'
-    + '<div class="ilnum">用过</div><div class="ilst">状态</div><div class="ilact">操作</div>';
-  grid.appendChild(head);
+  // 🆕 2026-12-04 用户拍板「还是改成格子图，图片密度高」⇒ 不再插表头、不再切 .iltablewrap，
+  //   纯缩略图格子。表头/六列那套是上一版，已废弃（CSS 留着但不再被挂上）。
+  grid.classList.remove('iltablewrap');
   for (var i = 0; i < list.length; i++) grid.appendChild(ilCard(list[i]));
 }
 
