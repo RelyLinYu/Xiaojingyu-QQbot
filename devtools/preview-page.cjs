@@ -223,10 +223,12 @@ function stubFetch(html) {
       // 🆕 2026-11-19 梗库 meta 桩数据：不桩的话会落到 real fetch，file:// 下直接 Failed to fetch，
       //   状态行永远停在「…」——之前就这么把自己骗过去了。
       if (url === '/api/memes/list') {
+        // ⚠️ mock 里必须带 id：memeRowHtml() 里是 var acts = id ? … : '' ——
+        //    没有 id 就一行按钮都不渲染，打样页看起来像"面板不支持增删改"（假象，今天误导我一次）。
         var sample = [
-          { triggers:['尼罗河二圣','河马'], meaning:'网友对河马和尼罗鳄的调侃称呼。', origin:'wiki', enabled:true },
-          { triggers:['恶意图'], meaning:'指用梗图刷屏的整活。', origin:'wiki', enabled:true },
-          { triggers:['久留美的小曲'], meaning:'B站整活视频里的配乐梗。', origin:'wiki', enabled:true }
+          { id:'m_demo1', triggers:['尼罗河二圣','河马'], meaning:'网友对河马和尼罗鳄的调侃称呼。', origin:'wiki', enabled:true },
+          { id:'m_demo2', triggers:['恶意图'], meaning:'指用梗图刷屏的整活。', origin:'wiki', enabled:true },
+          { id:'m_demo3', triggers:['久留美的小曲'], meaning:'B站整活视频里的配乐梗。', origin:'wiki', enabled:false }
         ];
         var lst = { ok:true, total:6791, all:6791, offset:0, items:sample };
         return Promise.resolve({ ok:true, status:200, json:function(){ return Promise.resolve(lst); },

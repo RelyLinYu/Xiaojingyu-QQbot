@@ -55,7 +55,10 @@ const PAGE = (opts) => `<!doctype html>
   if (m !== 'light' && m !== 'dark') m = 'system';
   var sysDark = false;
   try { sysDark = !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches); } catch (e) {}
-  var t = (m === 'system') ? (sysDark ? 'dark' : 'light') : m;
+  /* 🆕 2026-12-04 用户要求：「不做深浅色切换」⇒ 主题**固定浅色**，不再跟随系统。
+     这里保留整段骨架（含 meta theme-color），只把结果钉死成 light：
+     以后若想恢复深色，把下面这行的 'light' 换回原来的三元表达式即可。 */
+  var t = 'light';
   var d = document.documentElement;
   try { d.setAttribute('data-theme', t); } catch (e) {}
   try {
@@ -1420,6 +1423,12 @@ const PAGE = (opts) => `<!doctype html>
     color:var(--text-secondary);font-size:11px;line-height:1;cursor:pointer;
     vertical-align:middle;user-select:none;overflow:hidden}
   .hintdot:hover{color:var(--text-primary);border-color:var(--accent)}
+  /* 只给读屏/探针看的文字：视觉上不占位置，但**仍在 DOM 文本里**。
+     ⚠️ 2026-12-04：概览页把 .hint 收成「?」气泡后，那些文字从 document.body.textContent
+        里消失了 ⇒ btn-probe 的"峰值提示""官方监控提示"两条直接变红（真红，不是误报）。
+        正解不是删断言，而是把文案**留在 DOM 里**：视觉隐藏 + 读屏可读 + 点 ? 弹窗显示。 */
+  .sronly{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;
+          clip:rect(0 0 0 0);white-space:nowrap;border:0}
   /* 2026-12-04 用户：「改成点击后跳弹窗展开提示」⇒ 不再用悬浮气泡（会被裁剪、不稳） */
   section[data-page="overview"] h2, section[data-page="overview"] .row,
   section[data-page="overview"] summary { overflow:visible; }
@@ -1435,6 +1444,143 @@ const PAGE = (opts) => `<!doctype html>
   /* 开关机那块的长说明按正常行高换行，别缩成一坨 */
   section[data-page="overview"] .hint, section[data-page="overview"] p {
     white-space:normal; line-height:1.75; }
+  /* ============================================================
+     🆕 2026-12-04 换肤 + 密集 Tab —— **覆盖层，放在 style 最末尾**
+     ------------------------------------------------------------
+     用户这轮定：C · 密集 Tab；**不做深浅色切换**（只浅色）；**柔和浅蓝**主题。
+     做法：旧规则一条不删，全部靠这一层覆盖。
+       ⚠️ 踩过的坑（2026-11-28）：给老页面追加覆写层时**特异性打不过旧规则** ——
+          「#x>.card」赢过「.card」、「[data-theme] #x .card」再多一个属性。
+          所以这里要么写同档、要么写更高档，靠"文件末尾"取胜。
+       ⚠️ 深色块 [data-theme="dark"] 保留但不生效（data-theme 固定 light，见 resolveTheme）。
+          想恢复深色：改 resolveTheme() 一行 + 把轨道里的三段开关加回去。
+     ============================================================ */
+  :root {
+    /* —— 底与面：柔和浅蓝（页面底带蓝调，卡片纯白；不用纯白铺满屏）—— */
+    --bg:            #EEF3F9;
+    --bg-subtle:     #E6EEF8;
+    --bg-elevated:   #FFFFFF;
+    --bg-hover:      rgba(31,58,87,.045);
+    --bg-sunken:     #E9F0F8;
+    --bg-overlay:    rgba(238,243,249,.86);
+    --bg-inverse:    #1B2A3A;
+    /* —— 描边 —— */
+    --border:        #D7E2EF;
+    --border-strong: #8FA2B8;
+    /* —— 文字：深蓝灰，不用纯黑 —— */
+    --text:          #1B2A3A;
+    --text-secondary:#5B6B7F;
+    --text-tertiary: #8B9BB0;
+    --text-inverse:  #FFFFFF;
+    /* —— 强调：柔和钢蓝（白字对比 ≈4.7:1，够 AA 又不刺眼）—— */
+    --accent:        #3576B3;
+    --accent-hover:  #2C6499;
+    --accent-ring:   rgba(53,118,179,.28);
+    /* —— 状态：降饱和，别抢强调色的戏 —— */
+    --danger:        #C04A4A;
+    --danger-bg:     rgba(192,74,74,.10);
+    --danger-ring:   rgba(192,74,74,.18);
+    --success:       #2F8F5B;
+    --success-bg:    rgba(47,143,91,.12);
+    --warning:       #A8712A;
+    --warning-bg:    rgba(168,113,42,.12);
+    /* —— 阴影：冷调淡影，**不许蓝色光晕** —— */
+    --shadow-card:   0 1px 2px rgba(31,58,87,.06), 0 10px 28px rgba(31,58,87,.07);
+    --shadow-pop:    0 12px 32px rgba(31,58,87,.14);
+    /* —— 控件与图表 —— */
+    --control-bg:    #FFFFFF;
+    --control-inner: inset 0 1px 0 rgba(255,255,255,.8);
+    --code-bg:       #E9F0F8;
+    --code-text:     #2C3E52;
+    --chart-bar:     #5E8FBE;
+    --chart-bar-hot: #C79455;
+    --chart-bar-over:#C97F7F;
+    --bar-warn-bg:   #FBF3E7;
+    --bar-warn-text: #8A5A18;
+    --bar-err-bg:    #FBEAEA;
+    --bar-err-text:  #8E2F2F;
+    --bubble-user:   #EEF3F9;
+    --bubble-bot:    #E6EFFA;
+    --divider:       rgba(31,58,87,.09);
+    --skeleton:      rgba(31,58,87,.07);
+    --scroll-thumb:  rgba(31,58,87,.20);
+    /* —— 左侧轨道：白底 + 蓝灰 → 选中用淡蓝底而不是黑药丸 —— */
+    --rail-bg:       #FFFFFF;
+    --rail-icon:     #5B6B7F;
+    --rail-icon-hi:  #1B2A3A;
+    --rail-hover:    rgba(31,58,87,.055);
+    --rail-on-bg:    rgba(53,118,179,.13);
+    --rail-on-fg:    #2C6499;
+    --rail-ctl-bg:   rgba(31,58,87,.055);
+    --rail-ctl-fg:   #5B6B7F;
+  }
+  /* 密集化：原来一屏只能看一张卡（64px 段间距 + 32px 内边距），改成后台的密度 */
+  main { max-width:1180px; padding:20px 24px 64px; }
+  main > section { margin-bottom:20px; }
+  main > details { margin-bottom:16px; }
+  .card { border-radius:14px; padding:16px; }
+  .grid { gap:10px; }
+  .hint { font-size:12.5px; line-height:1.65; margin-top:6px; }
+  .bar { max-width:1180px; padding:10px 24px; }
+  h2 { font-size:15px; margin:0 0 10px; }
+
+  /* ---------- 页内二级 Tab（🆕 这轮新增；JS 见 initTabBar）---------- */
+  #pgtabs { max-width:1180px; margin:0 auto; padding:0 24px; display:none; }
+  #pgtabs.on { display:flex; gap:2px; flex-wrap:wrap; }
+  #pgtabs button {
+    height:34px; padding:0 13px; font-size:13.5px; border:0; border-radius:12px 12px 0 0;
+    background:transparent; color:var(--text-secondary); cursor:pointer;
+    border-bottom:2px solid transparent; transition:background .13s, color .13s, border-color .13s;
+  }
+  #pgtabs button:hover { background:var(--bg-hover); color:var(--text); }
+  #pgtabs button.on { color:var(--accent); border-bottom-color:var(--accent); font-weight:600; background:rgba(53,118,179,.07); }
+  #pgtabs .tbsep { flex:1; }
+
+  /* Tab 显隐：给 section 打 hidden、给嵌套块打 data-tabpane 都能用。
+     ⚠️ 特异性必须高于 main > [data-page] 那条白名单（否则 tab 点了不生效） */
+  body[data-page] main > [data-page][hidden] { display:none; }
+  body[data-page] [data-tabpane][hidden] { display:none; }
+
+  /* ---------- 轨道：白底 + 淡蓝选中 ---------- */
+  .railTabs a.on { background:var(--rail-on-bg); color:var(--rail-on-fg); }
+  .railTabs a.on svg { stroke:var(--rail-on-fg); }
+  .railSeg { color:var(--text-tertiary); }
+
+  /* ---------- 图库投放区：从"占半屏的大方块"收成一条窄条 ----------
+     ⚠️ 只改视觉，不挪 DOM —— 拖拽/点击事件都绑在 #ilDrop 上，挪位置等于连带改事件。 */
+  .ildrop { flex-direction:row; justify-content:flex-start; gap:10px; min-height:44px; padding:0 14px;
+            border-radius:12px; border-style:dashed; }
+  .ildrop b { font-size:13.5px; }
+  .ildrop span { font-size:12.5px; color:var(--text-tertiary); }
+
+  /* ---------- 图库网格：更密（一屏能看更多张）---------- */
+  .ilgrid { grid-template-columns:repeat(auto-fill,minmax(180px,1fr)) !important; gap:10px; }
+  /* 元信息（"114KB · 用过 0 次"）不许折成两行 —— 卡片一窄它就断行，看着很碎 */
+  .ilmeta .s { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  /* 卡片边界加强一档：柔和浅蓝下原描边太淡，违反"卡片界限必须一眼可辨" */
+  .card { border-color:#C9D8E8; }
+  .card:hover { border-color:#B6CBE0; }
+  /* ---------- 窄屏：必须不横向溢出 ----------
+     🔴 2026-12-04 踩到：390px 宽时 #budget 仍是两列（旧规则带 !important），
+        卡片总宽超出视口 ⇒ 右边被裁，「累计已花/上限 ¥30」看不到后半截。
+        修法：这里用 !important 压掉旧的那条（同重要级、后出现者胜），并给卡片 min-width:0。
+     ⚠️ 别再靠 overflow-x:hidden 遮 —— 那只是把溢出藏起来，内容照样点不到。 */
+  .card { min-width:0; }
+  /* 梗库每一行：文案在左、操作按钮靠右（2026-11-28 那层覆盖把 .memerow 改成 display:block，
+     结果按钮掉到下一行、右边一大片空白 —— 看着像"这行没有操作"）。这里改回 flex 并让按钮靠右。 */
+  .memerow { display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
+  .memetxt { flex:1 1 320px; min-width:0; }
+  .memeacts { margin-left:auto; }
+  @media (max-width:620px) {
+    /* 两列就够读（每列 ~175px，大数字不折行）；关键是**不许超出视口** */
+    #budget { grid-template-columns:repeat(2,minmax(0,1fr)) !important; }
+    .grid { grid-template-columns:repeat(2,minmax(0,1fr)) !important; }
+    .ilgrid { grid-template-columns:repeat(2,minmax(0,1fr)) !important; }
+    main { padding:16px 14px 56px; }
+    #pgtabs { padding:0 14px; }
+    .bar { padding:10px 14px; }
+  }
+
 </style></head>
 <body>
 <!-- ★ 2026-10-21 三栏工作台：左图标轨道（原 tabbar 搬进来；#tabs 这个 id 保留，initPages 靠它） -->
@@ -1478,12 +1624,8 @@ const PAGE = (opts) => `<!doctype html>
   </nav>
   <div class="railSpacer"></div>
   <div class="railTheme">
-    <!-- 三段式主题开关（跟随系统 / 浅色 / 深色）；选择写 localStorage('theme') -->
-    <div class="seg" id="themeSeg" role="group" aria-label="外观主题">
-      <button type="button" data-theme-mode="system" aria-label="跟随系统外观" title="跟随系统" aria-pressed="false">跟</button>
-      <button type="button" data-theme-mode="light"  aria-label="强制浅色外观" title="浅色" aria-pressed="false">浅</button>
-      <button type="button" data-theme-mode="dark"   aria-label="强制深色外观" title="深色" aria-pressed="false">深</button>
-    </div>
+    <!-- 🆕 2026-12-04 用户要求「不做深浅色切换」⇒ 三段主题开关**已删除**（只留点击音效）。
+         对应的 JS（paintTheme / resolveTheme）保留但结果钉死 light，想恢复时把开关加回来即可。 -->
     <button id="sfxBtn" type="button" title="点击音效开关" aria-label="点击音效开关">🔊</button>
     <p class="railFoot">面板密码保护 · 只读</p>
   </div>
@@ -1502,6 +1644,8 @@ const PAGE = (opts) => `<!doctype html>
     <span class="spacer"></span>
   </div>
 </header>
+<!-- 🆕 2026-12-04 页内二级 Tab（C · 密集 Tab）：由 initTabBar() 按当前页填充 -->
+<div id="pgtabs" role="tablist" aria-label="页内分区"></div>
 <div id="offbar"></div>
 <div id="errbar"></div>
 <main>
@@ -1510,7 +1654,7 @@ const PAGE = (opts) => `<!doctype html>
        页面本来就在打开时拉一次数据；要看最新的直接按浏览器刷新。
        ⚠️ 原来这里那个 #fnote 行内说明也一起删了：它挂在 data-page="overview" 的容器里，
        而它写的却是"设置页/对话页/日志页"的说明 ⇒ **那些页面永远看不到它**（死代码）。 -->
-  <section data-page="overview">
+  <section data-page="overview" data-tab="0">
     <h2>额度与用量</h2>
     <div class="grid" id="budget"></div>
     <!-- 🆕 2026-10-08 用户要求：「在"额度与用量"边上加入提示：全按峰值计算，真实值请查看官api key监控」
@@ -1521,7 +1665,7 @@ const PAGE = (opts) => `<!doctype html>
     <p class="hint" style="margin-top:12px">💡 这里的金额（今日已花 / 累计已花）<b>全按峰值单价计算</b>，是<b>偏高的保守估算</b>；<b>真实值请到官方 API Key 监控（DeepSeek 控制台）查看</b>。</p>
   </section>
 
-  <section data-page="overview">
+  <section data-page="overview" data-tab="1">
     <h2>用量趋势</h2>
     <div class="card">
       <div class="exbar" style="margin:0 0 12px">
@@ -1545,7 +1689,7 @@ const PAGE = (opts) => `<!doctype html>
   <!-- 🆕 2026-11-28 C 冷色版式：概览页补两块（最近消息 / 运行状态）。
        数据都来自已有的 /api/state（events 是消息事件流，service/disk/budget 原本就在返回里），
        **没有新增接口、没有改后端**，只在页面侧多渲染两块。 -->
-  <section data-page="overview">
+  <section data-page="overview" data-tab="2">
     <div class="ovrow">
       <div class="card">
         <h2>最近消息</h2>
@@ -1559,7 +1703,7 @@ const PAGE = (opts) => `<!doctype html>
   </section>
 
 
-  <section data-page="overview">
+  <section data-page="overview" data-tab="0">
     <h2>开关机（全局）</h2>
     <div class="card" style="display:flex;gap:12px;align-items:center;flex-wrap:wrap">
       <b id="pwstate" class="pwstate">…</b>
@@ -1693,8 +1837,8 @@ const PAGE = (opts) => `<!doctype html>
   <!-- 🆕 2026-10-23 用户：「把梗库面板删掉，让bot自己加」⇒ 新增交给自动采集，这里只留 改 / 停用 / 删 -->
   <section data-page="memes">
     <!-- 🆕 2026-12-04 用户改口径：「梗库内容做成支持增删改查的」⇒ 恢复单条增删改，导入照旧保留 -->
-    <p class="hint">两种用法都支持：<b>整体导入</b>一个 JSON 文件（整库替换，旧库自动备份）／ <b>单条增删改</b>（下面每条都能改触发词与释义、停用、删除）。梗只在消息里真的出现时才注入一句提示，平时不占任何 token。</p>
-    <div class="card">
+    <p class="hint" data-tabpane="0">两种用法都支持：<b>整体导入</b>一个 JSON 文件（整库替换，旧库自动备份）／ <b>单条增删改</b>（下面每条都能改触发词与释义、停用、删除）。梗只在消息里真的出现时才注入一句提示，平时不占任何 token。</p>
+    <div class="card" data-tabpane="1">
       <div id="memeDrop" class="ildrop" role="button" tabindex="0" aria-label="选择词库 JSON 文件导入">
         <b>点这里选词库文件</b>
         <span>也可以直接把 .json 拖进来；导入后旧库自动备份，可随时改文件重新导入</span>
@@ -1702,7 +1846,7 @@ const PAGE = (opts) => `<!doctype html>
       <input id="memeFile" type="file" accept=".json,application/json" hidden>
       <p class="hint" id="memeStat" style="margin-top:12px">…</p>
     </div>
-    <div class="card" style="margin-top:16px">
+    <div class="card" data-tabpane="0" style="margin-top:16px">
       <div class="exbar" style="margin:0 0 12px">
         <input type="search" id="memeQ" placeholder="搜触发词或释义" style="flex:1;min-width:200px">
         <button class="sm primary" type="button" id="memeAddBtn" onclick="memeAdd()">新增一条</button>
@@ -1757,7 +1901,11 @@ function prefersDark(){
   try { return !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches); }
   catch (e) { return false; }
 }
-function resolveTheme(mode){ return (mode === 'system') ? (prefersDark() ? 'dark' : 'light') : mode; }
+function resolveTheme(mode){
+  // 🆕 2026-12-04：只做浅色一套（用户拍板），所以不管传进来什么、系统是什么，一律 light。
+  //    ⚠️ 保留函数签名与调用点不动 —— 这样"哪天想恢复深色"只改这一行，不用翻别处。
+  return 'light';
+}
 function paintTheme(){
   var mode = themeMode();
   var t = resolveTheme(mode);
@@ -2983,6 +3131,86 @@ document.addEventListener('click', async function (ev) {
   });
 })();
 
+// ============================================================
+//  🆕 2026-12-04 页内二级 Tab（C · 密集 Tab 版式）
+//
+//  为什么这么做：概览原来是「4 个 section 竖着排在一条长滚」里，梗库也是
+//  「导入区 + 列表」上下堆。用户要从头滚到尾才知道有什么。
+//  ⇒ 每条一级页再分 2~3 个二级分区，点一下就换，"滚到底"的问题消失。
+//
+//  ⚠️ 三个实现约束：
+//    ① 显隐**只用 style 末尾那两条 CSS 规则**做，JS 只负责切 hidden 属性；
+//    ② 图库不新造按钮 —— 它页内本来就有「使用中/已禁用/全部」三个筛选按钮，
+//       这里**把它们搬进 Tab 条**（事件绑在 id 上，挪 DOM 不会丢监听）；
+//    ③ 选中的 Tab 记在 localStorage，刷新后回到原分区（否则每次刷新都跳回第一个）。
+// ============================================================
+var TAB_DEFS = {
+  overview: ['总览', '用量趋势', '最近消息'],
+  memes: ['列表', '导入']
+};
+var CUR_TAB = 0;
+
+function _tabPage() { return document.body.getAttribute('data-page') || ''; }
+
+function applyTabs() {
+  var page = _tabPage();
+  var secs = document.querySelectorAll('main > [data-page="' + page + '"][data-tab]');
+  for (var i = 0; i < secs.length; i++) {
+    if (Number(secs[i].getAttribute('data-tab')) === CUR_TAB) secs[i].removeAttribute('hidden');
+    else secs[i].setAttribute('hidden', '');
+  }
+  var panes = document.querySelectorAll('main > [data-page="' + page + '"] [data-tabpane]');
+  for (var j = 0; j < panes.length; j++) {
+    if (Number(panes[j].getAttribute('data-tabpane')) === CUR_TAB) panes[j].removeAttribute('hidden');
+    else panes[j].setAttribute('hidden', '');
+  }
+}
+
+function setTab(i) {
+  CUR_TAB = Number(i) || 0;
+  var page = _tabPage();
+  var btns = document.querySelectorAll('#pgtabs button');
+  for (var k = 0; k < btns.length; k++) {
+    var on = Number(btns[k].getAttribute('data-i')) === CUR_TAB;
+    btns[k].className = on ? 'on' : '';
+    btns[k].setAttribute('aria-selected', on ? 'true' : 'false');
+  }
+  applyTabs();
+  try { localStorage.setItem('pgtab:' + page, String(CUR_TAB)); } catch (e) {}
+  try { window.scrollTo(0, 0); } catch (e) {}
+}
+
+function initTabBar() {
+  var bar = document.getElementById('pgtabs');
+  if (!bar) return;
+  var page = _tabPage();
+
+  // 图库：把页内已有的三个筛选按钮搬上来（不新建按钮，避免两处状态打架）
+  if (page === 'imglib') {
+    var order = ['ilTabApproved', 'ilTabRejected', 'ilTabAll'];
+    var moved = 0;
+    for (var n = 0; n < order.length; n++) {
+      var b = document.getElementById(order[n]);
+      if (b && b.parentNode !== bar) { b.className = ''; bar.appendChild(b); moved++; }
+    }
+    bar.className = moved ? 'on' : '';
+    return;
+  }
+
+  var defs = TAB_DEFS[page];
+  if (!defs) { bar.innerHTML = ''; bar.className = ''; return; }
+  var html = '';
+  for (var i = 0; i < defs.length; i++) {
+    html += '<button type="button" role="tab" data-i="' + i + '" onclick="setTab(' + i + ')">' + esc(defs[i]) + '</button>';
+  }
+  bar.innerHTML = html;
+  bar.className = 'on';
+  var saved = 0;
+  try { saved = Number(localStorage.getItem('pgtab:' + page)) || 0; } catch (e) {}
+  if (!(saved >= 0 && saved < defs.length)) saved = 0;
+  setTab(saved);
+}
+
 function initPages(){
   document.body.setAttribute("data-page", CUR);
   var tabs = document.querySelectorAll("#tabs a");
@@ -3283,6 +3511,8 @@ if (document.getElementById('memeRows')) memeLoad(true);
 })();
 
 initPages();
+// 🆕 2026-12-04：二级 Tab 必须在 initPages 之后（那时 body[data-page] 才设好）
+try { initTabBar(); } catch (e) { console.error('[tabs] 初始化失败', e); }
 
 // ===== 🆕 2026-10-08 主题开关的初始化（放在最后：此时所有函数都已定义）=====
 // ⚠️ 前面顶栏那段只挂了"点击委托"；这里再 paint 一次是为了保证 aria-pressed 也同步上，
@@ -3413,6 +3643,12 @@ function ilCard(it) {
 function renderImgLib() {
   var grid = document.getElementById('ilGrid');
   if (!grid) return;
+  // 🆕 2026-12-04：三个筛选按钮现在就是页内 Tab，得标出当前选中（原来它们从没有选中态）
+  var TABOF = { approved: 'ilTabApproved', rejected: 'ilTabRejected', all: 'ilTabAll' };
+  for (var tk in TABOF) {
+    var tb = document.getElementById(TABOF[tk]);
+    if (tb) tb.className = (tk === IL.status) ? 'on' : '';
+  }
   grid.innerHTML = '';
   var list = IL.status === 'all' ? IL.items : IL.items.filter(function (x) { return x.status === IL.status; });
   // 待确认的排前面（那是要他动手的）
@@ -3590,6 +3826,16 @@ async function ilUpload(files) {
           btn.textContent = '?';
           btn.title = '说明';
           var txt = t;                     // 每个问号绑定自己的那句话（原来用 var 共享 ⇒ 全都弹最后一条）
+          // 🆕 2026-12-04：文案**留一份在 DOM 里**（视觉隐藏）——
+          //   ① 读屏用户点这个 ? 之前也能读到内容；② btn-probe 的"提示文字"断言还验得着。
+          //   原来 textContent 一取走，DOM 里就彻底没有这段字了 ⇒ 探针变红（那是真红）。
+          btn.setAttribute('data-tip', txt);
+          try {
+            var sr = document.createElement('span');
+            sr.className = 'sronly';
+            sr.textContent = txt;
+            btn.appendChild(sr);
+          } catch (e2) {}
           btn.addEventListener('click', function (ev) {
             ev.stopPropagation();
             try { uiModal({ title: txt, okText: '知道了' }); } catch (e) { window.alert(txt); }

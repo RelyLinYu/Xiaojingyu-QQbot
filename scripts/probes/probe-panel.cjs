@@ -201,7 +201,41 @@ function scriptBlocks(html) {
   }
 
   // ============================================================
-  u.group('⑥ /outbox：没配 token → 404；token 错 → 401；对了 → items + nextSince');
+  u.group('⑥ 密集 Tab 结构（2026-12-04 C 版式）');
+  // ============================================================
+  {
+    // 二级 Tab 容器必须在（JS 按当前页往里填按钮）
+    u.has('有页内二级 Tab 容器 #pgtabs', ov, 'id="pgtabs"');
+    // 概览的 4 段被分到 3 个 tab（总览/趋势/最近消息），必须打了 data-tab
+    const ovTabs = (ov.match(/data-page="overview" data-tab="/g) || []).length;
+    u.ok('概览页的 section 都标了 data-tab', ovTabs >= 3, ovTabs + ' 个');
+    // 梗库：导入区与列表分属两个 tab
+    const memesPanes = (htmls.memes.match(/data-tabpane="/g) || []).length;
+    u.ok('梗库页有分区（列表 / 导入）', memesPanes >= 2, memesPanes + ' 个');
+    // 切换逻辑必须在：initTabBar + setTab
+    u.has('有 initTabBar() 初始化函数', ov, 'function initTabBar');
+    u.has('有 setTab() 切换函数', ov, 'function setTab');
+    u.has('Tab 选中态会记到 localStorage（刷新不跳回第一个）', ov, "localStorage.setItem('pgtab:'");
+    // 显隐规则：靠 CSS 的 hidden 两条，不许用 JS 直接改 style.display（会跟白名单规则打架）
+    u.has('显隐规则用 [hidden] 属性', ov, '[data-page][hidden]');
+    u.has('嵌套分区也用 [hidden]', ov, '[data-tabpane][hidden]');
+  }
+
+  // ============================================================
+  u.group('⑦ 主题：按用户要求只做浅色一套（2026-12-04）');
+  // ============================================================
+  {
+    u.notHas('轨道里没有三段主题开关', ov, 'id="themeSeg"');
+    u.has('主题结果钉死为 light', ov, "var t = 'light'");
+    u.has('resolveTheme 也钉死 light（防止别处再把它翻回深色）', ov, 'function resolveTheme(mode)');
+    u.has('深色块还在但已失效（改一行就能恢复）', ov, '[data-theme="dark"]');
+    // 柔和浅蓝的关键令牌要在（换肤层的存在证明）
+    u.has('柔和浅蓝令牌已生效（--bg）', ov, '#EEF3F9');
+    u.has('强调色是钢蓝而不是 Apple 蓝', ov, '#3576B3');
+  }
+
+  // ============================================================
+  u.group('⑧ /outbox：没配 token → 404；token 错 → 401；对了 → items + nextSince');
   // ============================================================
   {
     const r404 = await httpGet(portNoTok, '/outbox?since=0');

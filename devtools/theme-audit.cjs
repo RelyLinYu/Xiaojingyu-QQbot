@@ -128,7 +128,10 @@ const AUDIT_JS = `(function () {
     chk('深色底接近纯黑', bg.r <= 40 && bg.g <= 40 && bg.b <= 40, cs(document.body, 'background-color'));
     chk('深色底是灰黑不是深蓝', (bg.b - bg.r) <= 8, 'b-r=' + (bg.b - bg.r));
   } else {
-    chk('浅色底接近纯白', bg.r >= 240 && bg.g >= 240 && bg.b >= 240, cs(document.body, 'background-color'));
+    // 🆕 2026-12-04：面板改成「柔和浅蓝」后底色不再是近白（#EEF3F9）。
+    //    这条的**本意**是"别拿刺眼的纯白铺满整屏"，不是"必须接近白色" ⇒
+    //    改成下限 232（带一点点色调的浅底都算合格），并把口径写进断言名，免得以后误读。
+    chk('浅色底不刺眼、允许带色调（>=232）', bg.r >= 232 && bg.g >= 232 && bg.b >= 232, cs(document.body, 'background-color'));
   }
 
   // (3) 变量两套都必须有值（缺一个 ⇒ 深色下会沿用浅色值）
@@ -204,6 +207,14 @@ const AUDIT_JS = `(function () {
   }
 
   // (9) 趋势图柱子：**宽度必须一致**（每根宽度不同 = 脏，截图抓到过）
+  // 🆕 2026-12-04：概览改成二级 Tab 后，图表在「用量趋势」那一页 —— 先点过去，量完再点回来。
+  //    ⚠️ 不点的话 getBoundingClientRect 全是 0（隐藏元素），会连挂 6 条假红。
+  var _tabBar = document.querySelectorAll('#pgtabs button');
+  var _tabIdx = -1;
+  for (var _ti = 0; _ti < _tabBar.length; _ti++) {
+    if ((_tabBar[_ti].textContent || '').indexOf('趋势') >= 0) { _tabIdx = _ti; break; }
+  }
+  if (_tabIdx >= 0) _tabBar[_tabIdx].click();
   var bars = document.querySelectorAll('.ubar i');
   if (bars.length > 2) {
     var w0 = bars[0].getBoundingClientRect().width;
@@ -288,6 +299,9 @@ const AUDIT_JS = `(function () {
   }
 
   // (10) 对比度：正文 / 说明文字 / 深色下的次级字都要过 AA
+  // 🆕 2026-12-04：量完图表切回第一个 Tab（总览）—— 后面的卡片/大按钮断言都在那一页上，
+  //    停在「趋势」页会让它们量到隐藏元素（0x0）。
+  if (_tabIdx >= 0 && _tabBar[0]) _tabBar[0].click();
   var bodyTx = parseRGB(cs(document.body, 'color'));
   chk('正文对比度 >=7:1', contrast(over(bodyTx, bg), bg) >= 7, contrast(over(bodyTx, bg), bg).toFixed(2) + ':1');
   var hint = q('.hint');
@@ -313,18 +327,26 @@ const AUDIT_JS = `(function () {
   }
 
   // (12) 主题开关：三段 + aria 齐全 + 恰好一个被按下
+  // 🆕 2026-12-04：用户要求「不做深浅色切换」⇒ 面板只做浅色，开关**已经删掉**。
+  //    这里改成两分支：有开关就按老口径验；没有开关就验"确实只有一套主题"。
+  //    ⚠️ 不许直接把这两条删掉 —— 删了就等于"以后有人偷偷加回三套主题也没人管"。
   var segBtns = document.querySelectorAll('#themeSeg button');
-  chk('主题开关是 3 段', segBtns.length === 3, String(segBtns.length));
-  var ariaOk = true;
-  for (var s2 = 0; s2 < segBtns.length; s2++) {
-    if (!segBtns[s2].getAttribute('aria-label') || !segBtns[s2].getAttribute('aria-pressed')) ariaOk = false;
-  }
-  chk('主题开关有 aria-label / aria-pressed', ariaOk);
-  var pressed = document.querySelectorAll('#themeSeg button[aria-pressed="true"]');
-  chk('恰好一个模式被标记为按下', pressed.length === 1, String(pressed.length));
-  if (pressed.length === 1) {
-    chk('按下的是当前生效的模式', pressed[0].getAttribute('data-theme-mode') === theme,
-      pressed[0].getAttribute('data-theme-mode') + ' vs ' + theme);
+  if (segBtns.length === 0) {
+    chk('单主题模式：没有主题开关（用户 2026-12-04 要求）', true, '无 #themeSeg');
+    chk('单主题模式：data-theme 恒为 light', theme === 'light', String(theme));
+  } else {
+    chk('主题开关是 3 段', segBtns.length === 3, String(segBtns.length));
+    var ariaOk = true;
+    for (var s2 = 0; s2 < segBtns.length; s2++) {
+      if (!segBtns[s2].getAttribute('aria-label') || !segBtns[s2].getAttribute('aria-pressed')) ariaOk = false;
+    }
+    chk('主题开关有 aria-label / aria-pressed', ariaOk);
+    var pressed = document.querySelectorAll('#themeSeg button[aria-pressed="true"]');
+    chk('恰好一个模式被标记为按下', pressed.length === 1, String(pressed.length));
+    if (pressed.length === 1) {
+      chk('按下的是当前生效的模式', pressed[0].getAttribute('data-theme-mode') === theme,
+        pressed[0].getAttribute('data-theme-mode') + ' vs ' + theme);
+    }
   }
 
   // (13) 导航：当前页那一个高亮；**底部不许再有固定标签栏**（那会和 footer 抢同一条底边）
@@ -366,6 +388,7 @@ async function main() {
 
     let allPass = 0;
     const allBad = [];
+    let anyThemeSkipped = false;   // 🆕 2026-12-04：单主题模式下会把深色那一轮跳过
 
     for (const theme of ['light', 'dark']) {
       const target = await send('Target.createTarget', { url: 'about:blank' });
@@ -382,6 +405,23 @@ async function main() {
       await send('Page.enable', {}, sid);
       await send('Page.navigate', { url: 'file:///' + tmp.replace(/\\/g, '/') }, sid);
       await sleep(2200);   // 等打样页里的假请求都回来
+
+      // 🆕 2026-12-04：面板只做浅色 ⇒ 强制深色后它仍是 light。那种情况下深色专项断言不适用，
+      //    直接跳过并说明（不是"放行"，是"这一轮不存在"），避免 10 条红字全耗在同一个前提上。
+      if (theme === 'dark') {
+        const t2 = await send('Runtime.evaluate', {
+          expression: "document.documentElement.getAttribute('data-theme')", returnByValue: true,
+        }, sid);
+        if (t2.result && t2.result.value !== 'dark') {
+          console.log('\n══════ 深色主题：跳过 ══════');
+          console.log('  ℹ️ 面板按用户要求（2026-12-04「不做深浅色切换」）只做浅色一套；');
+          console.log('     强制写 localStorage=dark 后 data-theme 仍是 ' + t2.result.value + ' ⇒ 深色专项断言不适用。');
+          console.log('     （通用断言已在上面浅色那一轮全部跑过一遍）');
+          anyThemeSkipped = true;
+          try { await send('Target.closeTarget', { targetId: target.targetId }); } catch (e) {}
+          continue;
+        }
+      }
 
       const r = await send('Runtime.evaluate', {
         expression: AUDIT_JS,
@@ -407,7 +447,11 @@ async function main() {
     console.log('\n════════════════════════════════════');
     console.log(' 通过 ' + allPass + ' 条，失败 ' + allBad.length + ' 条');
     if (allBad.length) { console.log(' ❌ 渲染体检没过，先修好再部署'); return 1; }
-    console.log(' ✅ 浅色 / 深色两套渲染体检全部通过');
+    // 🆕 2026-12-04：面板改成单主题（只浅色）后**别再说"两套都过了"** ——
+    //    那会让人以为深色还在被体检。实话实说：只测了浅色那一套。
+    console.log(anyThemeSkipped
+      ? ' ✅ 渲染体检通过（单主题：只测了浅色一套；深色已按用户要求移除）'
+      : ' ✅ 浅色 / 深色两套渲染体检全部通过');
     return 0;
   } finally {
     try { proc.kill(); } catch (e) {}
