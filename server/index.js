@@ -441,23 +441,11 @@ async function handleEvent(type, d) {
   const logUid = d.author?.member_openid || d.author?.id || d.author?.user_openid || '';
   const logTag = '#scope=' + scope + (logUid ? ',uid=' + logUid : '');
   console.log(`[${isGroup ? '群' : '私聊'}] ${type}${logTag} | ${who}: ${text || '(无文本内容)'}`);
-  // 🆕 2026-10-23 梗库自动采集：**纯代码频次统计（0 调用）**，攒够阈值才让模型批量释义。
-  //   用户：「把梗库面板删掉，让bot自己加」⇒ 新增交给这里，面板只留改/停用/删。
-  //   ⚠️ 整段包 try：采集坏了绝不能影响回话。
-  try {
-    if (require('./settings').num('memeAuto', 1) !== 0) {
-      const ml = require('./meme-learn');
-      // 🆕 2026-10-24 机器人/别的 bot 的消息不进采集（不然会把自己的猜测当成"群友用过"）
-      if (!d.author?.bot) ml.observe(scope, askText, d.author?.member_openid || d.author?.id || who);
-      if (isGroup && ml.shouldScan(scope)) {
-        ml.scan(scope, brain.callAI).then((added) => {
-          if (added && added.length) {
-            console.log(`  ├ [meme-learn] 自动收录 ${added.length} 条：${added.map((x) => x.triggers[0]).join('、')}`);
-          }
-        }).catch((e) => console.warn(`  ├ [meme-learn] 释义失败（不影响回话）：${e.message}`));
-      }
-    }
-  } catch { /* 采集坏了不影响回话 */ }
+  // 🆕 2026-10-23 梗库自动采集（2026-12-04 **已按用户要求整块删除**）
+  //   `meme-learn.js` 文件已不存在，梗库改成"整库导入 + 面板单条增删改"。
+  //   原来这里有一段 try { require('./meme-learn') ... }，公开仓库里每收一条消息都会
+  //   走一次"require 失败 → catch 吞掉"；功能既已删除，这段就是纯空转，删掉更干净。
+  //   （删的是**仓库副本**；线上那份 index.js 由 systemd 自愈补丁维护，另行处理。）
   if (cfg.policy.verbose) {
     console.log(`  ├ message_type=${d.message_type} mentions=${JSON.stringify(d.mentions || [])}`);
   }

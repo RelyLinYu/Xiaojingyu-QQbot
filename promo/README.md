@@ -4,15 +4,15 @@
 
 | 位置 | 是什么 |
 |---|---|
-| [bigfish-promo.mp4](bigfish-promo.mp4) | **成片**（可直接发群 / 传 B站 / 嵌 README） |
+| ⛔ ~~`bigfish-promo.mp4`~~ | **成片已从仓库移除**（2026-12-04 用户要求：8.5MB 成片 + 6MB 音效让 clone 太重）。本地 `/…/_video/promo-备份-20261204/` 留了一份，重渲染见下方命令 |
 | [onetake/comp.html](onetake/comp.html) | **组合**：整支片子就是这一个 HTML，一切是时间的纯函数 |
 | [onetake/look.js](onetake/look.js) | 这支片子的 look（`deepwater`：八色 + 三套字体栈） |
-| [onetake/score.py](onetake/score.py) | **声音**：BGM 与全部音效，合成，一把混响 |
+| [onetake/score.py](onetake/score.py) | **声音**：BGM 与全部音效，合成，一把混响（生成的 `sfx.wav` 同样已从仓库移除，跑一次就回来） |
 | [onetake/sheet.py](onetake/sheet.py) | 从成片里抽帧拼成一张对照图（改画面时用来看） |
 | `archive-v1/` | 被否掉的第一版（PPT 式那支），留着做对照 |
 
-> 想看：直接播放 `bigfish-promo.mp4`；或者用浏览器打开
-> `onetake/comp.html?play`（实时循环）／`onetake/comp.html?t=6.75&hud`（钉住某一帧）。
+> 想看：用浏览器打开 `onetake/comp.html?play`（实时循环）／`onetake/comp.html?t=6.75&hud`（钉住某一帧）。
+> 要成片：`python onetake/score.py onetake/sfx.wav` 再 `python scripts/render.py onetake/comp.html --out promo/bigfish-promo.mp4 --sfx onetake/sfx.wav`。
 
 ---
 

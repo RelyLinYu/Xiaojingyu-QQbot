@@ -26,9 +26,8 @@ password: 自己定一个控制台密码（至少6位）
 - 部署完它会先让你在群里 @ 机器人说一句话 —— 就这一句，用来把**主人 openid** 抓出来绑定。
 </details>
 
-[![点击观看 32 秒宣传片](promo/preview.png)](promo/bigfish-promo.mp4)
-
-> 🎬 **32 秒宣传片** —— [点这里观看](promo/bigfish-promo.mp4)（成片 MP4，GitHub 网页上直接播放；源文件、渲染脚本与第一版归档都在 [`promo/`](promo/)）
+> 🎬 宣传片已从仓库移除（2026-12-04 用户要求：成片 8.5MB + 音效 6MB 让 clone 太重）。
+> 渲染源码还在 [`promo/onetake/`](promo/onetake/)（一个 HTML，`window.__seek(t)` 驱动，随时能重渲染）。
 
 ---
 

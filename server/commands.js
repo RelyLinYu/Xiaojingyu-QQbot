@@ -203,7 +203,8 @@ async function match(rawContent, scope, d, log = () => {}) {
 function isOurCommand(raw) {
   const s = String(raw || '');
   if (CC().menuRe ? CC().menuRe.test(s) : /^[#＃](?:cd|菜单)(?=$|[\s,.。!！?？~～:：])/i.test(s)) return true;
-  try { if (require('./submit').isCommand(s)) return true; } catch { /* 读不到就算了 */ }
+  // 2026-12-04：`#tg` 投稿已整块删除（`submit.js` 文件不存在），原来这里那行
+  //   `try { require('./submit').isCommand(s) }` 是纯空转（每次都抛 + catch 吞），已删。
   // 🆕 2026-12-02 `#查Q` 也归我们 —— 少了这句它会被 looksForeign 当成"别家的指令"静默掉
   try { if (qqinfo().isCommand(s)) return true; } catch { /* 读不到就算了 */ }
   return false;
