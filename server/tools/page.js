@@ -1566,6 +1566,34 @@ const PAGE = (opts) => `<!doctype html>
         修法：这里用 !important 压掉旧的那条（同重要级、后出现者胜），并给卡片 min-width:0。
      ⚠️ 别再靠 overflow-x:hidden 遮 —— 那只是把溢出藏起来，内容照样点不到。 */
   .card { min-width:0; }
+  /* 梗库：**六列密集表格**（对齐样张：触发词 | 释义 | 接法 | 命中 | 状态 | 操作）
+     ⚠️ 别退回"每行一块卡片"——释义一长就铺三行，一屏只看得到 5 条（用户截图说"货不对板"就是这个）。 */
+  .mthead, .mtr { display:grid; grid-template-columns:190px minmax(0,1fr) 170px 56px 66px 168px; gap:10px; align-items:center; }
+  .mthead { font-size:12px; color:var(--text-3); background:var(--surface-2); border-radius:10px; padding:8px 10px; }
+  .mthead .mnum { text-align:right; }
+  .mthead .mstat { text-align:center; }
+  .mthead .mact { text-align:right; }
+  .mtr { padding:8px 10px; border-top:1px solid var(--hairline); }
+  .mtr:hover { background:var(--surface-2); }
+  .mtrig { display:flex; flex-wrap:wrap; gap:4px; min-width:0; }
+  .mell { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+          font-size:12.5px; color:var(--text-secondary); }
+  .mnum { text-align:right; font-variant-numeric:tabular-nums; font-size:12.5px; color:var(--text-secondary); }
+  .mstat { text-align:center; }
+  .mact { display:flex; gap:4px; justify-content:flex-end; }
+  /* 操作按钮不许被压扁：flex 项目默认会缩，缩到 37px 就变成"编/辑"竖排两行（样张里是一行） */
+  .mact button { flex:0 0 auto; white-space:nowrap; padding:4px 10px; min-height:26px; font-size:12px; border-radius:8px; }
+  /* 状态徽章：页面里原来没有 .badge 这个类（那是我样张里的类名）⇒ 状态只剩纯文字 */
+  .badge { display:inline-flex; align-items:center; height:22px; padding:0 8px; border-radius:6px;
+           font-size:12px; background:var(--bg-subtle); color:var(--text-secondary); white-space:nowrap; }
+  .badge.ok { background:var(--success-bg); color:var(--success); }
+  .badge.off { background:var(--bg-subtle); color:var(--text-tertiary); }
+  .badge.warn { background:var(--warning-bg); color:var(--warning); }
+  @media (max-width:980px) {
+    /* 窄屏先砍"接法"和"命中"两列，保住触发词/释义/状态/操作 */
+    .mthead, .mtr { grid-template-columns:150px minmax(0,1fr) 66px 140px; }
+    .mreply, .mnum { display:none; }
+  }
   /* 梗库每一行：文案在左、操作按钮靠右（2026-11-28 那层覆盖把 .memerow 改成 display:block，
      结果按钮掉到下一行、右边一大片空白 —— 看着像"这行没有操作"）。这里改回 flex 并让按钮靠右。 */
   .memerow { display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
@@ -1845,6 +1873,18 @@ const PAGE = (opts) => `<!doctype html>
       </div>
       <input id="memeFile" type="file" accept=".json,application/json" hidden>
       <p class="hint" id="memeStat" style="margin-top:12px">…</p>
+    </div>
+    <!-- 🆕 2026-12-04 统计页签（样张里有，第一版漏了）—— 只放**真实有来源**的四个数，不编。 -->
+    <div class="card" data-tabpane="2">
+      <h2>梗库概览</h2>
+      <div class="grid" style="grid-template-columns:repeat(auto-fit,minmax(180px,1fr))">
+        <div class="card"><b id="memeStatTotal">…</b><span>库内词条</span></div>
+        <div class="card"><b id="memeStatOn" style="font-size:22px">—</b><span>当前页启用 / 停用</span></div>
+        <div class="card"><b id="memeStatLast" style="font-size:16px">…</b><span>上次导入</span></div>
+        <div class="card"><b style="font-size:16px">3 条 / 300 字</b><span>单轮最多注入</span></div>
+      </div>
+      <p class="hint" id="memeStatSrc" style="margin-top:12px">…</p>
+      <p class="hint">「当前页启用 / 停用」只统计**这一页已载入的**条目（接口按页返回，全库启停数要另加接口）；单轮注入上限是为了别把提示词塞成小作文。</p>
     </div>
     <div class="card" data-tabpane="0" style="margin-top:16px">
       <div class="exbar" style="margin:0 0 12px">
@@ -3146,7 +3186,7 @@ document.addEventListener('click', async function (ev) {
 // ============================================================
 var TAB_DEFS = {
   overview: ['总览', '用量趋势', '最近消息'],
-  memes: ['列表', '导入']
+  memes: ['列表', '导入', '统计']
 };
 var CUR_TAB = 0;
 
@@ -3350,6 +3390,13 @@ function memeMeta() {
     s.textContent = '库内 ' + (j.total || 0) + ' 条'
       + (from ? ' · 上次导入的文件：' + from : '')
       + ' · ' + when;
+    // 🆕 2026-12-04 统计页签填数（只填接口真给得出来的，别编）
+    var t = document.getElementById('memeStatTotal');
+    if (t) t.textContent = (j.total || 0).toLocaleString('zh-CN');
+    var l = document.getElementById('memeStatLast');
+    if (l) l.textContent = ts ? new Date(ts).toLocaleDateString('zh-CN') : '—';
+    var srcEl = document.getElementById('memeStatSrc');
+    if (srcEl) srcEl.textContent = from ? ('词库来源文件：' + from) : '词库来源：未记录（可能是手动加的条目）';
   }).catch(function () {});
 }
 // 🆕 2026-11-19 用户：「我的意思是改成astrbot那种完全靠导入的，禁止增删改查之类的，就是用文件导入的方式」
@@ -3361,22 +3408,40 @@ var MEME_PAGE = { q: "", offset: 0, size: 50, total: 0, busy: false };
 function memeRowHtml(it) {
   var id = it.id || "";
   var trig = (it.triggers || []).map(function (t) { return '<span class="memetrigger">' + esc(t) + "</span>"; }).join(" ");
-  var off = '';   // 2026-12-04 用户：图库卡片上不要再挂"已入库"这类标签
-  var m = it.meaning ? '<div class="memereply">' + esc(it.meaning) + "</div>"
-    : '<div class="memereply" style="opacity:.55">（没有释义）</div>';
+  // 🆕 2026-12-04（用户：「货不对板啊」用的就是这一屏）：样张里是**六列密集表格**，
+  //   我第一版实现成"一整块卡片行"（释义铺三行、没有接法/命中/状态列）⇒ 密度差一大截。
+  //   现在按样张还原：触发词 | 释义 | 接法 | 命中 | 状态 | 操作，释义与接法单行截断（hover 看全）。
+  var mean = it.meaning ? esc(it.meaning) : '—';
+  var meanTitle = it.meaning ? esc(it.meaning) : '没有释义';
+  var rep = it.reply ? esc(it.reply) : '—';
+  var cnt = Number(it.count) || 0;
+  var on = it.enabled !== false;
   var acts = id
     ? '<button class="sm" type="button" onclick="memeEdit(&quot;' + id + '&quot;)">编辑</button>'
-      + '<button class="sm" type="button" onclick="memeToggle(&quot;' + id + '&quot;,' + (it.enabled === false ? 'true' : 'false') + ')">' + (it.enabled === false ? '启用' : '停用') + '</button>'
+      + '<button class="sm" type="button" onclick="memeToggle(&quot;' + id + '&quot;,' + (on ? 'true' : 'false') + ')">' + (on ? '停用' : '启用') + '</button>'
       + '<button class="sm danger" type="button" onclick="memeDel(&quot;' + id + '&quot;)">删除</button>'
     : '';
-  return '<div class="memerow"><div class="memetxt">' + trig + off + m + "</div>"
-    + (acts ? '<div class="memeacts">' + acts + "</div>" : "") + "</div>";
+  return '<div class="mtr">'
+    + '<div class="mtrig">' + trig + '</div>'
+    + '<div class="mcell" title="' + meanTitle + '"><span class="mell">' + mean + '</span></div>'
+    + '<div class="mreply" title="' + (it.reply ? esc(it.reply) : '没有接法（当背景知识用）') + '"><span class="mell">' + rep + '</span></div>'
+    + '<div class="mnum">' + (cnt || '—') + '</div>'
+    + '<div class="mstat"><span class="badge ' + (on ? 'ok' : 'off') + '">' + (on ? '启用' : '停用') + '</span></div>'
+    + '<div class="mact">' + acts + '</div>'
+    + '</div>';
+}
+// 表头（静态，只在有数据时才显示，见 memeRows）
+function memeHeadHtml() {
+  return '<div class="mthead">'
+    + '<div class="mtrig">触发词</div><div class="mcell">释义</div><div class="mreply">接法</div>'
+    + '<div class="mnum">命中</div><div class="mstat">状态</div><div class="mact">操作</div>'
+    + '</div>';
 }
 function memeRows(items) {
   var box = document.getElementById("memeRows");
   if (!box) return;
   if (!items.length) { box.innerHTML = '<p class="hint" style="margin:0">没有匹配的词条</p>'; return; }
-  box.innerHTML = items.map(memeRowHtml).join("");
+  box.innerHTML = memeHeadHtml() + items.map(memeRowHtml).join("");
 }
 // 简单的 POST 小工具（同页其他分支都是内联 fetch，这里包一下省得重复）
 function memePost(path, body) {
@@ -3448,6 +3513,13 @@ function memeLoad(reset) {
       if (c) c.textContent = "共 " + j.total + " 条" + (MEME_PAGE.q ? "（关键词：" + MEME_PAGE.q + "）" : "") + " · 已显示 " + MEME_PAGE.offset;
       var btn = document.getElementById("memeMoreBtn");
       if (btn) btn.style.display = MEME_PAGE.offset >= j.total ? "none" : "";
+      // 🆕 统计页签：这一页载入的条目里启用/停用各多少（诚实口径：只算本页）
+      var onEl = document.getElementById("memeStatOn");
+      if (onEl) {
+        var all = MEME_PAGE.cache || [];
+        var on = all.filter(function (x) { return x && x.enabled !== false; }).length;
+        onEl.textContent = on + ' / ' + (all.length - on);
+      }
     })
     .catch(function () { MEME_PAGE.busy = false; });
 }
