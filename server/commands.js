@@ -32,6 +32,9 @@
 // ============================================================
 const cfg = require('./config');
 
+// 惰性 require：qqinfo 自己也 require config，这样写不用管模块加载顺序（同 ownerOf 的做法）
+const qqinfo = () => require('./qqinfo');
+
 const CC = () => cfg.policy.commands || {};
 
 // ---------- 号码解析（`#加Q` 卡片用）----------
@@ -53,7 +56,15 @@ function pick(arr, fallback) {
 // 零宽空格：QQ 的 markdown 方言里，**换行必须靠 `\u200B\n`**，纯 `\n` 不换行。
 const Z = '\u200B';
 
-function stripAt(s) { return String(s || '').replace(/<@[^>]{1,64}>/g, ' '); }
+// 🔴 2026-12-02 用户：「#st all 被当成对话」
+//   手打的 @ 在正文里是「@蓝色大肥鱼 #st all」这种纯文本（点选的才是 `<@openid>`），
+//   旧版只剥 `<@openid>` ⇒ 首字符是 `@` ⇒ 指令正则匹配不上 ⇒ 整句掉进模型。
+//   ⇒ 顺手把**开头的 @名字**也剥掉（只剥开头连续几个，正文里提到的 @ 不动）。
+function stripAt(s) {
+  return String(s || '')
+    .replace(/<@[^>]{1,64}>/g, ' ')
+    .replace(/^(?:[@＠][^\s#＠]{1,24}[\s\u3000]*)+/, ' ');
+}
 
 // ---------- 菜单 ----------
 //
@@ -79,6 +90,40 @@ function renderMenu() {
   const lines = [`# ${c.menuTitle || '指令菜单'}`];
   for (const f of funcs) lines.push(`\`${f.usage}\`${sep}${f.name || ''}`.trim());
   return lines.join('\n');
+}
+
+// ---------- 菜单按钮（keyboard）----------
+//
+// 🆕 2026-12-02 用户：「菜单改按钮版」+「3个按钮都可以正常使用」（实测已通）
+//
+// 官方口径（消息按钮文档）：按钮**挂在 markdown 消息最底部**，不是独立消息类型；
+//   自定义按钮最多 5 行 × 每行 5 个，这里按 `menuButtonsPerRow`（默认 3）分行。
+// 按钮三种行为：0=跳转链接 / 1=回调(要点 INTERACTION_CREATE 并 5 秒内 PUT 回应) / 2=指令。
+//   ⇒ 菜单一律用 **type:2 指令按钮**：点一下自动把 `data` 塞进输入框（`@机器人 data`），
+//     不需要任何事件订阅、不需要后台回应，最省事也最不会卡在转圈。
+//   `permission.type=2` = 所有人可点（管理菜单也一样：点下去由 admin.js 自己判权限，
+//   普通成员点了它会按"静默忽视"处理，不会漏出管理能力）。
+function renderMenuKeyboard() {
+  const c = CC();
+  const funcs = Array.isArray(c.functions) ? c.functions : [];
+  if (!funcs.length) return null;
+  const per = Math.min(5, Math.max(1, Number(c.menuButtonsPerRow) || 3));
+  const rows = [];
+  for (let i = 0; i < funcs.length; i += per) {
+    const buttons = [];
+    for (const f of funcs.slice(i, i + per)) {
+      const label = String(f.name || f.usage || '').slice(0, 12);   // 按钮上放名字，不放用法
+      const data = String(f.data || f.usage || '');
+      if (!label || !data) continue;
+      buttons.push({
+        id: String(buttons.length + 1 + i),
+        render_data: { label, visited_label: label, style: 1 },
+        action: { type: 2, permission: { type: 2 }, data, unsupport_tips: '请升级手机QQ后使用按钮' },
+      });
+    }
+    if (buttons.length) rows.push({ buttons });
+  }
+  return rows.length ? { content: { rows } } : null;
 }
 
 // ⛔ 图片版菜单（`#cd pic`）**已于 2026-10-16 当天撤掉** —— 用户原话：
@@ -128,6 +173,14 @@ async function match(rawContent, scope, d, log = () => {}) {
   const menuRe = c.menuRe || /^(?:[\/／][#＃]?|[#＃])(?:cd|菜单)(?=$|[\s,，。.!！?？~～:：])/i;
   if (menuRe.test(raw)) return { kind: 'menu' };
 
+  // 🆕 2026-12-02 `#查Q 123456` —— QQ 资料查询，实现在 qqinfo.js（0 次模型调用）
+  // ⚠️ 2026-12-04：`#查Q` 属「权限级」功能，**不进公开仓库**（仓库里没有 qqinfo.js）。
+  //   所以必须容错：读不到模块就当没这个指令，绝不能让整条消息处理抛错。
+  try {
+    const qHit = qqinfo().match(raw);
+    if (qHit) return qHit;
+  } catch { /* 开源版没有 qqinfo.js，正常跳过 */ }
+
   // ⛔ `#加Q` 没接线（见 config 注释）。
   return null;
 }
@@ -151,6 +204,8 @@ function isOurCommand(raw) {
   const s = String(raw || '');
   if (CC().menuRe ? CC().menuRe.test(s) : /^[#＃](?:cd|菜单)(?=$|[\s,.。!！?？~～:：])/i.test(s)) return true;
   try { if (require('./submit').isCommand(s)) return true; } catch { /* 读不到就算了 */ }
+  // 🆕 2026-12-02 `#查Q` 也归我们 —— 少了这句它会被 looksForeign 当成"别家的指令"静默掉
+  try { if (qqinfo().isCommand(s)) return true; } catch { /* 读不到就算了 */ }
   return false;
 }
 
@@ -196,7 +251,12 @@ async function build(rawContent, scope, d, log = () => {}) {
     if (!cooldownOk(`menu|${scope}`, Number.isFinite(cd) ? cd : 10000, ownerOf(d))) {
       return { silent: true, why: '菜单冷却中' };
     }
-    return { kind: 'menu', text: renderMenu() };
+    return { kind: 'menu', text: renderMenu(), keyboard: renderMenuKeyboard() };
+  }
+
+  // 🆕 2026-12-02 QQ 资料查询（真要去请求接口，所以放在 match 之后再干活）
+  if (hit && hit.kind && String(hit.kind).startsWith('qqinfo')) {
+    return await qqinfo().build(hit, scope, d, log);
   }
 
   // 没命中我们的指令 —— 看看是不是"别人的指令"，是就静默（只留日志）
@@ -246,6 +306,7 @@ module.exports = {
   allowedWhenOff,
   looksForeign,
   renderMenu,
+  renderMenuKeyboard,
   renderCard,
   renderBadNumber,
   isValidQQ,

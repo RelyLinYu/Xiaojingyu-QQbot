@@ -556,6 +556,8 @@ const PAGE = (opts) => `<!doctype html>
                                        animation:thumbPulse 1.15s ease-in-out infinite; }
   @keyframes thumbPulse { 0%,100% { opacity:.35; } 50% { opacity:.9; } }
   .ilmeta { display:flex; flex-direction:column; gap:6px; min-width:0; flex:1; }
+  .ilmeta textarea { width:100%; box-sizing:border-box; resize:none; overflow:hidden; min-height:34px; padding:8px 10px; border-radius:10px; border:1px solid var(--border); background:var(--elevated); color:var(--text-primary); font:inherit; font-size:13px; line-height:1.5; }
+  .ilmeta textarea:focus { outline:none; border-color:var(--accent); }
   .ilmeta .d { font-size:14px; line-height:1.6; word-break:break-word; }
   .ilmeta .s { font-size:13px; color:var(--text-tertiary); }
   .ilacts { display:flex; gap:8px; flex-wrap:wrap; margin-top:auto; }
@@ -656,7 +658,7 @@ const PAGE = (opts) => `<!doctype html>
         跟"仿 Codex 悬浮玻璃"的顶栏完全不是一套语言 ⇒ 改成**跟主题走**的令牌（--rail-*），
         浅色=半透明白玻璃 + 深色图标，深色=半透明白玻璃 + 亮色图标（用户截图点出来的）。
      ============================================================ */
-  :root { --rail-w:56px; }
+  :root { --rail-w: 200px; }
   body { padding-left:var(--rail-w); }
   .rail {
     position:fixed; left:0; top:0; bottom:0; width:var(--rail-w); z-index:60;
@@ -1386,6 +1388,9 @@ const PAGE = (opts) => `<!doctype html>
   .memetrigger { font-size:12.5px; padding:2px 8px; }
   .memereply { margin:6px 0 0; font-size:13.5px; line-height:1.6; color:var(--text-secondary); }
   .memecount { font-size:12px; }
+  /* 🆕 2026-12-04 每行的 编辑/停用/删除：靠右、窄屏换到下一行，不挤释义 */
+  .memeacts { display:flex; gap:8px; flex:0 0 auto; align-items:center; justify-content:flex-end; padding-top:8px; }
+  .memeacts .sm { padding:5px 12px; font-size:12.5px; }
 
   /* —— 直发 —— */
   #msgText { min-height:104px; }
@@ -1398,6 +1403,38 @@ const PAGE = (opts) => `<!doctype html>
     background:var(--bg-subtle); font-size:13px; line-height:1.9; color:var(--text-secondary);
   }
   body[data-page="raw"] pre#log { min-height:66vh; }
+
+  /* ===== 2026-12-04 用户选型 B「仪表盘」：概览顶部 KPI 四格横排 ===== */
+  body[data-page="overview"] #budget { display:grid; grid-template-columns:repeat(4, minmax(0,1fr)) !important; gap:12px; }
+  body[data-page="overview"] .ovrow { display:grid; grid-template-columns:1.4fr 1fr !important; gap:14px; align-items:start; }
+  @media (max-width: 860px) {
+    body[data-page="overview"] #budget { grid-template-columns:repeat(2, minmax(0,1fr)) !important; }
+    body[data-page="overview"] .ovrow { grid-template-columns:1fr !important; }
+  }
+
+  /* ===== 2026-12-04：概览页的整段提示文字收进「?」悬浮气泡 ===== */
+  .hintdot{display:inline-flex;align-items:center;justify-content:center;
+    width:18px;min-width:18px;height:18px;min-height:18px;flex:0 0 auto;
+    margin-left:6px;padding:0;border-radius:50%;
+    border:1px solid var(--border-strong);background:transparent;
+    color:var(--text-secondary);font-size:11px;line-height:1;cursor:pointer;
+    vertical-align:middle;user-select:none;overflow:hidden}
+  .hintdot:hover{color:var(--text-primary);border-color:var(--accent)}
+  /* 2026-12-04 用户：「改成点击后跳弹窗展开提示」⇒ 不再用悬浮气泡（会被裁剪、不稳） */
+  section[data-page="overview"] h2, section[data-page="overview"] .row,
+  section[data-page="overview"] summary { overflow:visible; }
+  #recentMsgs, #runtime { max-height:340px; overflow:auto; }
+  section[data-page="overview"] .hint, section[data-page="overview"] p { white-space:normal; line-height:1.75; }
+  /* 2026-12-04 修：只放开气泡的**直接父级**，不要把整个卡片/主区都放开
+     （放开会把"最近消息"这种长列表溢出到下一个区块上，出现文字叠字） */
+  section[data-page="overview"] h2, section[data-page="overview"] .row,
+  section[data-page="overview"] summary { overflow:visible; }
+  /* 长列表在卡片内部自己滚，绝不顶起/压住别的区块 */
+  #recentMsgs { max-height:340px; overflow:auto; }
+  #runtime { max-height:340px; overflow:auto; }
+  /* 开关机那块的长说明按正常行高换行，别缩成一坨 */
+  section[data-page="overview"] .hint, section[data-page="overview"] p {
+    white-space:normal; line-height:1.75; }
 </style></head>
 <body>
 <!-- ★ 2026-10-21 三栏工作台：左图标轨道（原 tabbar 搬进来；#tabs 这个 id 保留，initPages 靠它） -->
@@ -1531,8 +1568,7 @@ const PAGE = (opts) => `<!doctype html>
       <button class="primary sm" onclick="setPower(true)" type="button">开机</button>
       <button class="danger sm" onclick="setPower(false)" type="button">关机</button>
     </div>
-    <p class="hint"><b>全局开关</b>：这里的按钮统一控制所有群 —— 关机后所有群都不回话、不解析链接、不识别图片（一分钱不花）。改完几秒内生效，不用重启。<br>
-      想单独关某个群：在<b>那个群</b>里 @我说「关机」（只认这两个字，近义词无效）；要开回来就在那个群 @我说「开机」。<b>全局关机后，群里的「开机」仍然有效</b> —— 它只把<b>那个群</b>单独开回来，全局状态不变。</p>
+    <p class="hint"><b>全局开关</b>：这里的按钮统一控制所有群 —— 关机后所有群都不回话、不解析链接、不识别图片</p>
   </section>
 
   <!-- 🔴 2026-11-28 第二轮（用户原话：「你只是单纯删除了折叠功能，这样还是有点难用，要在不同设置项
@@ -1639,9 +1675,8 @@ const PAGE = (opts) => `<!doctype html>
     <div class="card">
       <div class="exbar" style="margin:0 0 12px">
         <button class="sm" id="ilTabAll" type="button">全部</button>
-        <button class="sm" id="ilTabPending" type="button">待确认</button>
-        <button class="sm" id="ilTabApproved" type="button">已入库</button>
-        <button class="sm" id="ilTabRejected" type="button">已弃用</button>
+        <button class="sm" id="ilTabApproved" type="button">使用中</button>
+        <button class="sm" id="ilTabRejected" type="button">已禁用</button>
         <span id="ilStat" class="hint" style="margin:0"></span>
       </div>
       <div id="ilGrid" class="ilgrid"></div>
@@ -1657,9 +1692,8 @@ const PAGE = (opts) => `<!doctype html>
   <!-- 🆕 2026-10-22 用户：想教会它圈内梗，但不能都写进人设 ⇒ 命中才注入的「梗库」 -->
   <!-- 🆕 2026-10-23 用户：「把梗库面板删掉，让bot自己加」⇒ 新增交给自动采集，这里只留 改 / 停用 / 删 -->
   <section data-page="memes">
-    <!-- 🆕 2026-11-19 用户：「我的意思是改成astrbot那种完全靠导入的，禁止增删改查之类的，就是用文件导入的方式」
-         ⇒ 这个页面只做一件事：导入一个 JSON 文件，**整库替换**。没有增/删/改/浏览。 -->
-    <p class="hint">只有一个入口：<b>导入一个 JSON 文件</b>，导入即<b>整库替换</b>（旧库会自动备份到 <code>data/meme-backup-*.json</code>）。认两种文件：cnmeme 原始导出，或本项目自己的 <code>{"items":[…]}</code> 格式。梗只在消息里真的出现时才注入一句提示，平时不占任何 token。</p>
+    <!-- 🆕 2026-12-04 用户改口径：「梗库内容做成支持增删改查的」⇒ 恢复单条增删改，导入照旧保留 -->
+    <p class="hint">两种用法都支持：<b>整体导入</b>一个 JSON 文件（整库替换，旧库自动备份）／ <b>单条增删改</b>（下面每条都能改触发词与释义、停用、删除）。梗只在消息里真的出现时才注入一句提示，平时不占任何 token。</p>
     <div class="card">
       <div id="memeDrop" class="ildrop" role="button" tabindex="0" aria-label="选择词库 JSON 文件导入">
         <b>点这里选词库文件</b>
@@ -1668,10 +1702,10 @@ const PAGE = (opts) => `<!doctype html>
       <input id="memeFile" type="file" accept=".json,application/json" hidden>
       <p class="hint" id="memeStat" style="margin-top:12px">…</p>
     </div>
-    <!-- 🆕 2026-11-19 只读浏览：能看每一条，但没有任何新增/编辑/停用/删除按钮 -->
     <div class="card" style="margin-top:16px">
       <div class="exbar" style="margin:0 0 12px">
-        <input type="search" id="memeQ" placeholder="搜触发词或释义（只读）" style="flex:1;min-width:200px">
+        <input type="search" id="memeQ" placeholder="搜触发词或释义" style="flex:1;min-width:200px">
+        <button class="sm primary" type="button" id="memeAddBtn" onclick="memeAdd()">新增一条</button>
         <span id="memeCount" class="hint" style="margin:0"></span>
       </div>
       <div id="memeRows"><p class="hint" style="margin:0">载入中…</p></div>
@@ -2083,11 +2117,8 @@ function renderSettings(s){
     visionDaily: '每天最多识别多少张图',
     imglibChance: '这一轮抽中才主动配图；1 = 不抽签、每次都配',
     interjectChance: '没被 @、也没命中关键词时，主动接话的概率；1 = 每次都接（会变吵）',
-    submitEnabled: '关掉后 #tg 当普通聊天，不再是投稿指令',
     interjectEnabled: '关掉后没 @ 就完全不主动说话（群指令和私聊不受影响）',
-    memeAuto: '旧模式：让它自己从群聊里收集梗（每 15 条/5 分钟学一次）。现在梗库改成从 cnmeme.wiki 导入，这个开关默认关；要恢复自动采集再打开',
     linkParseEnabled: '关掉后群里贴链接不再自动回卡片',
-    submitCooldownMin: '同一个群两次投稿之间至少隔多久（0 = 不限）',
     imgCooldownSec: '同一个群两次要图之间至少隔多久（0 = 不限；主人不受限）',
     examplesEnabled: '关掉后不再给模型看语气示范（省一点 token，语气会跟大框人设走）',
     personaText: '所有人设都在这一块；清空保存 = 回到代码里的默认人设',
@@ -2101,7 +2132,7 @@ function renderSettings(s){
   const GROUPS = [
     { t: '模型与生成', short: '模型', cls: 'sec-model', keys: ['aiModel', 'aiEffort', 'aiApiKey'] },
     { t: '额度与花费', short: '额度', cls: 'sec-money', keys: ['budgetDaily', 'budgetTotal', 'dailyCalls', 'visionDaily'] },
-    { t: '对话与回复', short: '对话', cls: 'sec-dialog', keys: ['imglibChance', 'interjectChance', 'submitEnabled', 'interjectEnabled', 'memeAuto', 'linkParseEnabled', 'submitCooldownMin', 'imgCooldownSec'] },
+    { t: '对话与回复', short: '对话', cls: 'sec-dialog', keys: ['imglibChance', 'interjectChance', 'interjectEnabled', 'linkParseEnabled', 'imgCooldownSec'] },
     { t: '人设', short: '人设', cls: 'sec-persona', keys: ['personaText', 'examplesEnabled'] },
   ];
   const isBool = (it) => Array.isArray(it.options) && it.options.length === 2
@@ -3098,16 +3129,73 @@ function memeMeta() {
 //     所以原来的 memeRender / memeLoad / 编辑 / 停用 / 删除 全部移除。
 // 🆕 2026-11-19 只读列表：能看见每一条词条，但没有任何写操作（用户要的是"能看"，不是"能改"）
 var MEME_PAGE = { q: "", offset: 0, size: 50, total: 0, busy: false };
+// 🆕 2026-12-04 恢复增删改查：一行 = 触发词 + 释义 + 编辑/停用/删除
+function memeRowHtml(it) {
+  var id = it.id || "";
+  var trig = (it.triggers || []).map(function (t) { return '<span class="memetrigger">' + esc(t) + "</span>"; }).join(" ");
+  var off = '';   // 2026-12-04 用户：图库卡片上不要再挂"已入库"这类标签
+  var m = it.meaning ? '<div class="memereply">' + esc(it.meaning) + "</div>"
+    : '<div class="memereply" style="opacity:.55">（没有释义）</div>';
+  var acts = id
+    ? '<button class="sm" type="button" onclick="memeEdit(&quot;' + id + '&quot;)">编辑</button>'
+      + '<button class="sm" type="button" onclick="memeToggle(&quot;' + id + '&quot;,' + (it.enabled === false ? 'true' : 'false') + ')">' + (it.enabled === false ? '启用' : '停用') + '</button>'
+      + '<button class="sm danger" type="button" onclick="memeDel(&quot;' + id + '&quot;)">删除</button>'
+    : '';
+  return '<div class="memerow"><div class="memetxt">' + trig + off + m + "</div>"
+    + (acts ? '<div class="memeacts">' + acts + "</div>" : "") + "</div>";
+}
 function memeRows(items) {
   var box = document.getElementById("memeRows");
   if (!box) return;
   if (!items.length) { box.innerHTML = '<p class="hint" style="margin:0">没有匹配的词条</p>'; return; }
-  box.innerHTML = items.map(function (it) {
-    var trig = (it.triggers || []).map(function (t) { return '<span class="memetrigger">' + esc(t) + "</span>"; }).join(" ");
-    var off = it.enabled === false ? ' <span class="tag no">已停用</span>' : "";
-    var m = it.meaning ? '<div class="memereply">' + esc(it.meaning) + "</div>" : "";
-    return '<div class="memerow"><div class="memetxt">' + trig + off + m + "</div></div>";
-  }).join("");
+  box.innerHTML = items.map(memeRowHtml).join("");
+}
+// 简单的 POST 小工具（同页其他分支都是内联 fetch，这里包一下省得重复）
+function memePost(path, body) {
+  return fetch(path + "?p=" + encodeURIComponent(P), {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body || {}),
+  }).then(function (r) { return r.json(); });
+}
+function memeAdd() {
+  uiPrompt("触发词（多个用 | 分隔，≤40 字）", "").then(function (t) {
+    if (t === null) return;
+    t = String(t).trim();
+    if (!t) { toast("触发词不能为空"); return; }
+    uiPrompt("释义（一句话，可以留空——那就当普通词条）", "").then(function (m) {
+      if (m === null) return;
+      memePost("/api/memes/add", { trigger: t, meaning: String(m).trim() }).then(function (j) {
+        if (j && j.ok) { toast("已新增"); memeLoad(true); }
+        else toast((j && j.why) || "新增失败");
+      }).catch(function () { toast("新增失败：网络错误"); });
+    });
+  });
+}
+function memeEdit(id) {
+  var it = (MEME_PAGE.cache || []).filter(function (x) { return x.id === id; })[0];
+  uiPrompt("改释义（留空 = 清掉释义）", it ? (it.meaning || "") : "").then(function (m) {
+    if (m === null) return;
+    memePost("/api/memes/update", { id: id, patch: { meaning: String(m).trim() } }).then(function (j) {
+      if (j && j.ok) { toast("已保存"); memeLoad(true); }
+      else toast((j && j.why) || "保存失败");
+    }).catch(function () { toast("保存失败：网络错误"); });
+  });
+}
+function memeToggle(id, on) {
+  memePost("/api/memes/update", { id: id, patch: { enabled: !!on } }).then(function (j) {
+    if (j && j.ok) { toast(on ? "已启用" : "已停用"); memeLoad(true); }
+    else toast((j && j.why) || "操作失败");
+  }).catch(function () { toast("操作失败：网络错误"); });
+}
+function memeDel(id) {
+  uiConfirm("确定删除这条梗？（不能撤销）", "删除").then(function (ok) {
+    if (!ok) return;
+    memePost("/api/memes/remove", { id: id }).then(function (j) {
+      if (j && j.ok) { toast("已删除"); memeLoad(true); }
+      else toast((j && j.why) || "删除失败");
+    }).catch(function () { toast("删除失败：网络错误"); });
+  });
 }
 function memeLoad(reset) {
   if (MEME_PAGE.busy) return;
@@ -3122,14 +3210,11 @@ function memeLoad(reset) {
       if (!j || !j.ok) return;
       MEME_PAGE.total = j.total;
       MEME_PAGE.offset += (j.items || []).length;
+      MEME_PAGE.cache = (reset ? [] : (MEME_PAGE.cache || [])).concat(j.items || []);
       if (reset) memeRows(j.items || []);
       else {
         var b = document.getElementById("memeRows");
-        if (b) b.insertAdjacentHTML("beforeend", (j.items || []).map(function (it) {
-          var trig = (it.triggers || []).map(function (t) { return '<span class="memetrigger">' + esc(t) + "</span>"; }).join(" ");
-          var m = it.meaning ? '<div class="memereply">' + esc(it.meaning) + "</div>" : "";
-          return '<div class="memerow"><div class="memetxt">' + trig + m + "</div></div>";
-        }).join(""));
+        if (b) b.insertAdjacentHTML("beforeend", (j.items || []).map(memeRowHtml).join(""));
       }
       var c = document.getElementById("memeCount");
       if (c) c.textContent = "共 " + j.total + " 条" + (MEME_PAGE.q ? "（关键词：" + MEME_PAGE.q + "）" : "") + " · 已显示 " + MEME_PAGE.offset;
@@ -3233,8 +3318,8 @@ async function loadImgLib() {
     var j = await r.json();
     IL.items = j.items || [];
     if (stat && j.status) {
-      stat.textContent = '库里 ' + j.status.approved + ' 张 · 待确认 ' + j.status.pending
-        + ' 张 · 已弃用 ' + j.status.rejected + ' 张　（单张上限 '
+      stat.textContent = '使用中 ' + j.status.approved + ' 张 · 已禁用 ' + j.status.rejected
+        + ' 张 · 旧待确认 ' + j.status.pending + ' 张　（单张上限 '
         + j.status.maxMB + 'MB，最多 ' + j.status.maxItems + ' 张）';
     }
     renderImgLib();
@@ -3280,23 +3365,30 @@ function ilCard(it) {
   var meta = document.createElement('div');
   meta.className = 'ilmeta';
 
-  var d = document.createElement('div');
-  d.className = 'd';
-  d.textContent = it.desc || '（AI 没看出内容 —— 你可以自己补一句描述）';
-  meta.appendChild(d);
 
   var s = document.createElement('div');
   s.className = 's';
-  s.textContent = (it.status === 'approved' ? '✅ 已入库' : it.status === 'pending' ? '⏳ 待确认' : '🚫 已弃用')
+  // 2026-12-04 用户：图库不要审核，只有 使用 / 禁用 / 删除 三态
+  s.textContent = (it.status === 'rejected' ? '🚫 已禁用' : it.status === 'pending' ? '⏳ 待确认' : '✅ 使用中')
     + '　' + (it.bytes / 1024).toFixed(0) + 'KB　用过 ' + (it.used || 0) + ' 次';
   meta.appendChild(s);
 
-  // 补/改描述（AI 认错时用得上）
-  var inp = document.createElement('input');
-  inp.type = 'text';
-  inp.placeholder = '给这张图补一句描述';
+  // 🆕 2026-12-04 用户：原来"一条固定 AI 文案 + 一条可编辑"两行 ⇒ 改成**单行可编辑**，
+  //   行高随内容自适应（把整段描述露出来），**失焦自动保存**（不用再点按钮）。
+  var inp = document.createElement('textarea');
+  inp.rows = 1;
+  inp.placeholder = '给这张图补一句描述（改完点别处就自动保存）';
   inp.value = it.desc || '';
+  var fit = function () { inp.style.height = 'auto'; inp.style.height = Math.max(34, inp.scrollHeight) + 'px'; };
+  inp.addEventListener('input', fit);
+  inp.addEventListener('blur', function () {
+    var v = String(inp.value || '');
+    if (v === String(it.desc || '')) return;           // 没改就别发请求
+    it.desc = v;
+    ilSaveDesc(it.id, it.status, v);
+  });
   meta.appendChild(inp);
+  setTimeout(fit, 0);                                   // 插进 DOM 后按内容撑高
 
   var acts = document.createElement('div');
   acts.className = 'ilacts';
@@ -3309,8 +3401,8 @@ function ilCard(it) {
     acts.appendChild(b);
     return b;
   };
-  if (it.status !== 'approved') mk('用这张', 'sm primary', function () { ilSet(it.id, 'approved', inp.value); });
-  if (it.status !== 'rejected') mk('弃用', 'sm', function () { ilSet(it.id, 'rejected', inp.value); });
+  if (it.status !== 'approved') mk('使用', 'sm primary', function () { ilSet(it.id, 'approved', inp.value); });
+  if (it.status !== 'rejected') mk('禁用', 'sm', function () { ilSet(it.id, 'rejected', inp.value); });
   mk('删除', 'sm danger', function () { ilRemove(it.id); });
   meta.appendChild(acts);
 
@@ -3338,6 +3430,18 @@ function renderImgLib() {
   for (var i = 0; i < list.length; i++) grid.appendChild(ilCard(list[i]));
 }
 
+// 🆕 2026-12-04：失焦自动保存描述（状态保持不变，提示语也不一样）
+async function ilSaveDesc(id, status, desc) {
+  try {
+    await ilApi('/api/imglib/status', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: id, status: status || 'approved', desc: desc }),
+    });
+    toast('描述已保存');
+  } catch (e) { toast('保存失败：' + e.message); }
+}
+
 async function ilSet(id, status, desc) {
   try {
     await ilApi('/api/imglib/status', {
@@ -3345,7 +3449,7 @@ async function ilSet(id, status, desc) {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ id: id, status: status, desc: desc }),
     });
-    toast(status === 'approved' ? '已入库' : '已弃用');
+    toast(status === 'approved' ? '已启用' : '已禁用');
     await loadImgLib();
   } catch (e) { toast('改状态失败：' + e.message); }
 }
@@ -3458,12 +3562,43 @@ async function ilUpload(files) {
     if (fl && fl.length) ilUpload(fl);
   });
 
-  var tabs = [['ilTabAll', 'all'], ['ilTabPending', 'pending'], ['ilTabApproved', 'approved'], ['ilTabRejected', 'rejected']];
+  var tabs = [['ilTabAll', 'all'], ['ilTabApproved', 'approved'], ['ilTabRejected', 'rejected']];   // 2026-12-04 去掉 pending（已无待确认概念）
   tabs.forEach(function (t) {
     var el = document.getElementById(t[0]);
     if (el) el.addEventListener('click', function () { IL.status = t[1]; renderImgLib(); });
   });
   loadImgLib();
+})();
+</script>
+
+<script>
+// 🆕 2026-12-04 用户：控制台上大片提示性文字太占地方 ⇒ 概览页把它们收成「?」气泡（悬浮才显示）
+(function () {
+  try {
+    if (document.body.getAttribute('data-page') !== 'overview') return;
+    var secs = document.querySelectorAll('section[data-page="overview"]');
+    for (var i = 0; i < secs.length; i++) {
+      var hs = secs[i].querySelectorAll('.hint');
+      for (var j = 0; j < hs.length; j++) {
+        (function () {
+          var el = hs[j];
+          var t = (el.textContent || '').trim();
+          if (!t) return;
+          var btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'hintdot';
+          btn.textContent = '?';
+          btn.title = '说明';
+          var txt = t;                     // 每个问号绑定自己的那句话（原来用 var 共享 ⇒ 全都弹最后一条）
+          btn.addEventListener('click', function (ev) {
+            ev.stopPropagation();
+            try { uiModal({ title: txt, okText: '知道了' }); } catch (e) { window.alert(txt); }
+          });
+          el.parentNode.replaceChild(btn, el);
+        })();
+      }
+    }
+  } catch (e) { /* 收不起来也不能影响页面 */ }
 })();
 </script>
 </body></html>`;

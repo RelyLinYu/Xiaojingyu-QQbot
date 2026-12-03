@@ -73,6 +73,12 @@ if (!PASSWORD) {
   process.exit(1);
 }
 
+// 🆕 2026-10-30：机器人「已发消息」回传给手机客户端（官机客户端）用的独立口令。
+//   不配 = 没有这个能力（路由直接 404），别留个谁都能拉群聊内容的半成品入口。
+//   和 LOG_PASSWORD 分开：这个 token 会被写进手机 App，泄露了只影响 outbox，不影响面板。
+const OUTBOX_TOKEN = process.env.OUTBOX_TOKEN || '';
+const OUTBOX_FILE = path.join(APP_DIR, 'data', 'outbox.jsonl');
+
 // ---------- 取数据 ----------
 // ⚠️ execFile 在"命令不存在"时会**同步抛异常**，所以必须包 try ——
 //    不然整个进程会被未捕获异常干掉（本地测试时踩到过：调一次 /api/state 服务就死了）。
@@ -799,7 +805,7 @@ const { PAGE } = require('./page');
 // ---------- 服务器 ----------
 // 🆕 构建标记：用来判断"用户拿到的到底是哪个版本的页面 / 接口"
 //    （踩过：改了页面、用户刷新还是老样子，查了很久才发现是浏览器缓存 —— 有了这个戳一眼就能定案）
-const BUILD = process.env.LOGWEB_BUILD || '2026-10-06c';
+const BUILD = process.env.LOGWEB_BUILD || '2026-12-04b';   // 版本戳：每次部署面板都该换，用户用它判断"有没有真的更新"
 
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://localhost');
@@ -911,6 +917,52 @@ const server = http.createServer(async (req, res) => {
       res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' });
       res.end('生成失败：' + (e.message || e));
     }
+    return;
+  }
+
+  // 🆕 2026-10-30：机器人「已发消息」回传（给官机客户端拉）
+  //
+  // 为什么必须由服务器提供：QQ 网关只推"用户发给机器人"的事件，机器人自己发的
+  //   不推、平台也没有历史消息接口 ⇒ 客户端只能拉我们记下来的 outbox。
+  //
+  // 和 /qr、ogcache 一样**故意放在密码校验之前**：手机 App 没有面板密码，
+  //   它只带自己的 Bearer token。三条边界：
+  //     · 没配 OUTBOX_TOKEN ⇒ 直接 404（不留半成品路由）
+  //     · token 不对 ⇒ 401，不透露任何内容
+  //     · 只读，只返回 since 之后的新消息，不返回文件路径、不返回群名
+  if (url.pathname === '/outbox' && (req.method === 'GET' || req.method === 'HEAD')) {
+    if (!OUTBOX_TOKEN) {
+      res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+      res.end('not found');
+      return;
+    }
+    if (String(req.headers.authorization || '') !== `Bearer ${OUTBOX_TOKEN}`) {
+      res.writeHead(401, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify({ ok: false, why: 'token 不对' }));
+      return;
+    }
+    // since 一律按**毫秒**理解（客户端传 0 表示全都要），非法值当 0
+    const rawSince = Number(url.searchParams.get('since') || 0);
+    const since = Number.isFinite(rawSince) && rawSince > 0 ? rawSince : 0;
+    let items = [];
+    try {
+      const txt = fs.readFileSync(OUTBOX_FILE, 'utf8');
+      for (const line of txt.split('\n')) {
+        if (!line.trim()) continue;
+        try {
+          const it = JSON.parse(line);
+          if (it && typeof it.at === 'number' && it.at > since) items.push(it);
+        } catch { /* 单行坏了跳过，别让整个接口挂掉 */ }
+      }
+    } catch { items = []; }        // 文件还不存在 = 还没发过消息，返回空数组
+    items.sort((a, b) => a.at - b.at);
+    if (items.length > 500) items = items.slice(-500);
+    const nextSince = items.length ? items[items.length - 1].at : since;
+    res.writeHead(200, {
+      'Content-Type': 'application/json; charset=utf-8',
+      'Cache-Control': 'no-store',
+    });
+    res.end(req.method === 'HEAD' ? '' : JSON.stringify({ items, nextSince }));
     return;
   }
 
@@ -1131,7 +1183,8 @@ const server = http.createServer(async (req, res) => {
       return hay.indexOf(q) >= 0;
     }) : all;
     const items = hit.slice(offset, offset + limit).map(function (it) {
-      return { triggers: it.triggers || [], meaning: String(it.meaning || ''), origin: it.origin || '', enabled: it.enabled !== false };
+      // 🆕 2026-12-04 恢复增删改查后必须给 id（前端要按 id 编辑/删除）
+      return { id: it.id || '', triggers: it.triggers || [], meaning: String(it.meaning || ''), reply: String(it.reply || ''), when: String(it.when || ''), origin: it.origin || '', enabled: it.enabled !== false };
     });
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
     res.end(JSON.stringify({ ok: true, total: hit.length, all: all.length, offset: offset, items: items }));
@@ -1162,6 +1215,51 @@ const server = http.createServer(async (req, res) => {
       return;
     }
     const r = memeSync.importFromJson(parsed, { name: name });
+    res.writeHead(r.ok ? 200 : 400, { 'Content-Type': 'application/json; charset=utf-8' });
+    res.end(JSON.stringify(r));
+    return;
+  }
+
+  // 🆕 2026-12-04 用户改口径：「梗库内容做成支持增删改查的」⇒ 补三个写接口。
+  //   add    { trigger, meaning?, reply?, when? }  —— 释义/接法至少填一个，触发词必填
+  //   update { id, patch:{ meaning?, reply?, when?, enabled? } }
+  //   remove { id }
+  //   ⚠️ 全都只动 data/memes.json（memes.js 内部原子写 + 改前备份），不碰词库文件本身。
+  if (url.pathname === '/api/memes/add' && req.method === 'POST') {
+    let j = {};
+    try { j = JSON.parse(await readBody(req) || '{}'); } catch { j = {}; }
+    const r = memes.addEntry({
+      trigger: j.trigger, meaning: j.meaning, reply: j.reply, when: j.when,
+    });
+    res.writeHead(r.ok ? 200 : 400, { 'Content-Type': 'application/json; charset=utf-8' });
+    res.end(JSON.stringify(r));
+    return;
+  }
+  if (url.pathname === '/api/memes/update' && req.method === 'POST') {
+    let j = {};
+    try { j = JSON.parse(await readBody(req) || '{}'); } catch { j = {}; }
+    const id = String(j.id || '');
+    const patch = (j.patch && typeof j.patch === 'object') ? j.patch : {};
+    if (!id) {
+      res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify({ ok: false, why: '缺 id' }));
+      return;
+    }
+    const r = memes.update(id, patch);
+    res.writeHead(r.ok ? 200 : 400, { 'Content-Type': 'application/json; charset=utf-8' });
+    res.end(JSON.stringify(r));
+    return;
+  }
+  if (url.pathname === '/api/memes/remove' && req.method === 'POST') {
+    let j = {};
+    try { j = JSON.parse(await readBody(req) || '{}'); } catch { j = {}; }
+    const id = String(j.id || '');
+    if (!id) {
+      res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify({ ok: false, why: '缺 id' }));
+      return;
+    }
+    const r = memes.remove(id);
     res.writeHead(r.ok ? 200 : 400, { 'Content-Type': 'application/json; charset=utf-8' });
     res.end(JSON.stringify(r));
     return;
@@ -1483,7 +1581,8 @@ const server = http.createServer(async (req, res) => {
     // 🆕 2026-10-06：分页面（概览/对话/设置/日志）—— 用 ?page= 选，缺省概览
     // 🆕 2026-10-13：加第 5 页「图库」
     const wantPage = String(url.searchParams.get('page') || 'overview');
-    const ALLOWED = ['overview', 'chat', 'settings', 'imglib', 'send', 'memes', 'raw'];
+    // 2026-11-28：直发页已按用户要求删除，'send' 从白名单移除（老书签/外部链接会落到默认页）
+    const ALLOWED = ['overview', 'chat', 'settings', 'imglib', 'memes', 'raw'];
     res.end(PAGE({
       pwd: url.searchParams.get('p') || '',
       page: ALLOWED.includes(wantPage) ? wantPage : 'overview',

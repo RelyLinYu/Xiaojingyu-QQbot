@@ -236,7 +236,8 @@ async function add(buf, opts = {}, log = () => {}) {
   const item = {
     id, filename, mime: storeMime, bytes: storeBuf.length, hash,
     desc, name: String(opts.name || '').slice(0, 40),
-    status: 'pending',                 // pending=等确认 / approved=已入库 / rejected=弃用
+    // 2026-12-04 用户：不需要审核（#tg 已删，图只能后台加）⇒ 加进来就是「使用中」
+    status: 'approved',                // approved=使用中 / rejected=已禁用 / pending=旧的待确认
     createdAt: at, updatedAt: at,
     used: 0, lastUsedAt: '',
     // 🆕 留痕：被压过就记下原来多大、压完多大（面板/排查能看出"这张进库时被压了"）

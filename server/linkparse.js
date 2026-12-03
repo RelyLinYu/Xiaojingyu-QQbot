@@ -24,7 +24,8 @@ const path = require('path');
 const { spawnSync } = require('child_process');
 // 🆕 抖音无水印直链（2026-10-09）—— 内部走**无头浏览器**（系统装的 chrome-headless-shell，
 //    不是 npm 包，零依赖铁律不破）。配置见 config.js 的 linkParse.douyinDirect。
-const douyinDirect = require('./douyin-direct');
+// ⛔ 2026-12-04 抖音解析已下线（用户：仅保留B站）⇒ 不再依赖无头浏览器模块
+const douyinDirect = null;
 
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 '
   + '(KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36';
@@ -35,12 +36,10 @@ const PLATFORM_RULES = [
   ['github', /(^|\.)github\.com$/],
   ['bilibili', /(^|\.)bilibili\.com$/],
   ['bilibili', /(^|\.)b23\.tv$/],
-  ['douyin', /(^|\.)douyin\.com$/],
-  ['douyin', /(^|\.)iesdouyin\.com$/],
-  ['kuaishou', /(^|\.)kuaishou\.com$/],
-  // 快手短链的**中转域**：v.kuaishou.com → v.m.chenzhongtech.com → www.kuaishou.com
-  // 不认它的话，resolveShort 的每一跳白名单校验会在中间那跳就把自己拦下来
-  ['kuaishou', /(^|\.)chenzhongtech\.com$/],
+  // ⛔ 2026-12-04 用户：「移除抖音解析功能，仅保留B站」
+  //   ⇒ 抖音（douyin.com / iesdouyin.com）、快手（kuaishou.com / chenzhongtech.com）的规则已移除。
+  //   平台规则没了 ⇒ platformOf 返回 null ⇒ 这些链接直接当普通聊天处理，不会再出卡片。
+  //   （渲染/解析分支仍留在文件里当历史实现，不会被走到；彻底清理留到下次改这块时一起做。）
 ];
 
 function hostOf(url) {
@@ -299,13 +298,18 @@ function findLinks(msg, max = 2) {
   //
   // ⚠️ 只挡 102（聊天记录）。**引用消息 103 不挡** ——
   //    那是"有人指着一条链接问"，是正常的分享意图（见下面 msg_elements 的处理）。
-  // ⚠️ 想恢复（比如你确实想让转发记录也能出卡片）：把 `skipForwarded` 改成 false。
+  // 🆕 2026-12-04 用户改口径：「解析仅针对用户直发出来的消息，聊天记录、引用消息里的都不解析」
+  //    ⇒ 103（引用）也一起挡掉：只认**本条自己打的**链接，引用块里带的一律当背景，不出卡片。
   if (lp.skipForwarded !== false && Number(msg.message_type) === 102) {
     // 只在"本来能解析出东西"时才吭一声，免得每条转发记录都刷一行
     if (/https?:\/\//i.test(JSON.stringify(msg).slice(0, 4000))) {
       console.log('  ├ 🔗 转发的聊天记录（message_type=102），按配置不解析里面的链接');
     }
     return [];
+  }
+  if (Number(msg.message_type) === 103) {
+    console.log('  ├ 🔗 引用消息（message_type=103），只解析本条自己发的链接，不解析引用里的');
+    // 不 return：下面只从"本条自己的文本"里取链接，引用块里的内容被忽略
   }
 
   const sources = [];
@@ -325,13 +329,19 @@ function findLinks(msg, max = 2) {
   // ① 正文
   sources.push(String(msg.content || ''));
 
+  // 🆕 2026-12-04 用户：「解析仅针对用户直发出来的消息，聊天记录、引用消息里的都不解析」
+  //   ⇒ 引用消息（103）**只认本条自己打的正文**：引用原文 / 卡片 / 附件里的链接一律不看。
+  const ownTextOnly = Number(msg.message_type) === 103;
+
   // ② 被引用的原文（引用消息时，链接常在引用里）
   //    ⚠️ 但"机器人自己刚发过的卡片"要排除 —— 见上面
   let skipOurCard = 0;
-  for (const el of (Array.isArray(msg.msg_elements) ? msg.msg_elements : [])) {
-    const c = String(el?.content || '');
-    if (isOurCard(c)) { skipOurCard++; continue; }
-    sources.push(c);
+  if (!ownTextOnly) {
+    for (const el of (Array.isArray(msg.msg_elements) ? msg.msg_elements : [])) {
+      const c = String(el?.content || '');
+      if (isOurCard(c)) { skipOurCard++; continue; }
+      sources.push(c);
+    }
   }
   // 正文本身也可能就是被引用的卡片（有些形态会把引用内容拼进 content）
   if (isOurCard(sources[0]) && sources.length === 1) {
@@ -343,11 +353,13 @@ function findLinks(msg, max = 2) {
   }
 
   // ③ 卡片：ark_data 里所有字符串值
-  if (msg.ark_data) sources.push(...deepStrings(msg.ark_data));
+  if (!ownTextOnly && msg.ark_data) sources.push(...deepStrings(msg.ark_data));
 
   // ④ 卡片/富媒体的其他可能位置
-  for (const k of ['ark_data_raw', 'attachments', 'msg_elements']) {
-    if (msg[k]) sources.push(...deepStrings(msg[k]));
+  if (!ownTextOnly) {
+    for (const k of ['ark_data_raw', 'attachments', 'msg_elements']) {
+      if (msg[k]) sources.push(...deepStrings(msg[k]));
+    }
   }
 
   const blob = sources.filter((s) => !isOurCard(s)).join('\n').slice(0, lp.maxTextLen || 2000);
@@ -1198,19 +1210,6 @@ function cut(s, n) {
 //   「6.43 复制打开抖音，看看【小张不吃香菜.的图文作品】喜欢来聊 https://v.douyin.com/xxx/ WMw:/ 02/15」
 //      → 作者「小张不吃香菜.」· 正文「喜欢来聊」
 // ⚠️ 正文取「】之后、第一个链接之前」——链接后面那截（`WMw:/ 02/15`）是抖音加的分享码，不要。
-function parseDouyinShareText(text) {
-  const s = String(text || '');
-  const m = /【([^】]{1,60})】/.exec(s);
-  if (!m) return { author: '', caption: '', kind: '' };
-  const inside = m[1];
-  const kind = /图文/.test(inside) ? 'note' : (/视频/.test(inside) ? 'video' : '');
-  const author = inside.replace(/的(图文|视频)?作品$/, '').trim();
-  const rest = s.slice(m.index + m[0].length);
-  const urlAt = rest.search(/https?:\/\//);
-  const caption = (urlAt >= 0 ? rest.slice(0, urlAt) : rest).replace(/\s+/g, ' ').trim();
-  return { author, caption, kind };
-}
-
 // 🆕 判断一个（已展开的）抖音地址是**视频**还是**图文**，并取出 id。
 //    抽成纯函数是为了能单测 —— 这个判断错了会静默跳过，测试是唯一的防线。
 function douyinTargetOf(target) {
@@ -1225,130 +1224,6 @@ function douyinTargetOf(target) {
   return null;
 }
 
-async function fetchDouyin(url, shareText) {
-  let target = url;
-  if (/^v\.douyin\.com$/i.test(hostOf(url))) target = await resolveShort(url);
-
-  const t = douyinTargetOf(target);
-
-  // 🔴🔴 图文（note）：抖音**不给数据**，所以**连请求都不发**。
-  //
-  // 实测（2026-10-04）：
-  //   · 视频页 `www.douyin.com/video/{id}` → **62KB**，带 `VideoObject`（标题/作者/时长/封面全有）
-  //   · 图文页 `www.douyin.com/note/{id}` → **2KB 空壳，0 个 ld+json**
-  //   · 试遍 4 种入口 × 3 种 UA = 12 组合（www/note、iesdouyin/share/note、m/share/note、
-  //     discover?modal_id × Googlebot / iPhone / Baiduspider），最好的也只有"有壳无内容"的 33KB
-  //     ——`_ROUTER_DATA` 在，但 `desc` / `nickname` / `url_list` 全是 0 次。
-  //   ⇒ 这是抖音对不同类型内容的区别对待，不是我们的 bug。
-  //
-  // 出路：**用分享文案**（消息里本来就带着「【作者.的图文作品】正文」）—— 零请求、零成本。
-  // ⚠️ 只对图文这么做。**视频抓不到时仍然安静跳过** ——
-  //    否则私有/已删除/翻车的链接会一张接一张冒卡（参考"没钱了刷屏 285 次"那类事故）。
-  if (t && t.kind === 'note') {
-    // 🆕 2026-10-09：图文（note）现在**也能拿到真实数据**了 ——
-    //    走无头浏览器取 detail 里的 `images[]`（实测 2 张图、14 秒）。
-    //    ⚠️⚠️ 必须放在下面"分享文案兜底"**之前**！否则当消息里只有链接、没带分享文案时，
-    //        会在那个 `return null` 提前退出，永远走不到这里
-    //        （2026-10-09 部署当天实测到的 bug：纯链接消息 0.6 秒就安静跳过了）
-    let directNote = null;
-    if (cfg.linkParse?.douyinDirect?.enabled !== false) {
-      try { directNote = await douyinDirect.fetchDirect(t.id, cfg.linkParse?.douyinDirect); } catch { }
-    }
-
-    const st = parseDouyinShareText(shareText);
-    if (!directNote && !st.author && !st.caption) {
-      console.log('  │  └ 抖音图文：无头浏览器没拿到、分享文案也提取不到 → 安静跳过');
-      return null;
-    }
-    if (directNote) {
-      console.log(`  │  └ 抖音图文直链 OK（${directNote.images.length} 张图）`);
-    } else {
-      console.log(`  │  └ 抖音图文：无头浏览器没拿到 → 退回分享文案`
-        + `（作者「${st.author || '?'}」· 正文 ${st.caption ? st.caption.length + ' 字' : '无'}）`);
-    }
-    return {
-      platform: 'douyin',
-      kind: 'note',
-      id: t.id,
-      title: st.caption || st.author || '抖音图文',
-      author: st.author,
-      partial: !directNote,   // 拿到真实数据就不再"部分"了
-      images: (directNote?.images || []).map((x) => x.url),
-      cover: directNote?.cover || '',
-      htmlUrl: `https://www.iesdouyin.com/share/note/${t.id}/`,
-    };
-  }
-
-  const id = t && t.id;
-  if (!id) return null;
-
-  const html = await getText(`https://www.douyin.com/video/${id}`, { 'User-Agent': BOT_UA });
-  const ld = extractLdJson(html, 'VideoObject');
-  if (!ld) return null;
-
-  // interactionStatistic 是个数组，每项形如 { interactionType: {'@type':'LikeAction'}, userInteractionCount: 34146 }
-  //
-  // ⚠️ 它挂在 `creator` 下面，但里面装的其实是**这条视频**的数据（不是作者总量）：
-  //      LikeAction   = 本条点赞
-  //      FollowAction = 作者的粉丝数（这个我们**不用**）
-  //    抖音的 SEO 数据里**只有这两个**，**没有播放量**（详见下面 view 的注释）。
-  const stat = (kind) => {
-    for (const it of (ld.creator?.interactionStatistic || [])) {
-      const t = String(it.interactionType?.['@type'] || it.interactionType || '');
-      if (t.toLowerCase().includes(kind.toLowerCase())) return Number(it.userInteractionCount) || 0;
-    }
-    return 0;
-  };
-
-  const sec = parseIsoDuration(ld.duration);
-
-  // 🆕 无水印直链（2026-10-09）：要起无头浏览器，**约 11~15 秒**，是现在这张卡片的主要耗时。
-  //    拿不到就安静跳过 —— 只少一行直链，上面的元信息照常出。
-  let direct = null;
-  if (cfg.linkParse?.douyinDirect?.enabled !== false) {
-    try { direct = await douyinDirect.fetchDirect(id, cfg.linkParse?.douyinDirect); } catch { }
-    console.log(direct
-      ? `  │  └ 抖音直链 OK（${direct.playUrl ? '视频' : '图文 ' + direct.images.length + ' 图'}）`
-      : '  │  └ 抖音直链：没拿到（卡片照常发，只是不带直链）');
-  }
-
-  return {
-    platform: 'douyin',
-    id,
-    // 🆕 无水印直链（就是上面刚取到的那个；拿不到就是空串，卡片少一行而已）
-    playUrl: direct?.playUrl || '',
-    // 🆕 2026-10-12：**贴给用户点的是 shareUrl**（抖音官方播放接口，裸访问能播），
-    //    不是 playUrl（CDN 直链，裸访问 403 —— 用户 2026-10-12 报的"直链 403"就是这个）。
-    //    playUrl 仍然保留：**服务器自己下载/发群**时用它（带 Referer 能下，且能挑 h264 高码率）。
-    shareUrl: direct?.shareUrl || '',
-    // 体积（抖音会给 data_size）—— 上层据此判断能不能直接发进群
-    playSize: direct?.playSize || 0,
-    images: (direct?.images || []).map((x) => x.url),
-    // ⚠️ 抖音的 name 结尾自带「 - 抖音」，得剪掉，否则卡片标题很脏
-    title: String(ld.name || '').replace(/\s*[-–]\s*抖音\s*$/, '').trim(),
-    author: ld.creator?.name || '',
-    authorUrl: ld.creator?.url || '',
-    // ⚠️ uploadDate 是**坏值**（末尾多一个 Z），fmtDate 里已统一容错
-    pubdate: fmtDate(ld.uploadDate),
-    durationSec: sec,
-    duration: fmtDuration(sec),
-    cover: (Array.isArray(ld.thumbnailUrl) ? ld.thumbnailUrl[0] : ld.thumbnailUrl) || '',
-    like: stat('Like'),
-    // 🔴 评论数在**顶层** `commentCount`，**不在** creator.interactionStatistic 里。
-    //    早期只扫了 interactionStatistic → 卡片上"评论"永远不显示（已修）。
-    comment: Number(ld.commentCount) || stat('Comment'),
-    // 🔴 抖音**没有播放量**：VideoObject 顶层字段里根本没有 viewCount，
-    //    interactionStatistic 里也只有 LikeAction / FollowAction（没有 ViewAction）。
-    //    这是抖音自己的数据就不给，不是我们没读到。所以卡片上**不显示播放**。
-    view: stat('View') || stat('Watch'),
-    // 🔴 卡片上的「打开」链接**不能用 `www.douyin.com/video/{id}`** ——
-    //    那个地址在**手机**上打开的是「抖音精选」PC 版网页（用户 2026-09-22 反馈），
-    //    不是那个视频。手机上的视频 H5 页是 `iesdouyin.com/share/video/{id}/`
-    //    （实测手机 UA 直出该页、不跳转；PC 上它会 302 回 douyin.com，也没有损失）。
-    htmlUrl: `https://www.iesdouyin.com/share/video/${id}/`,
-  };
-}
-
 // ---------- 快手（2026-09-22 新增）----------
 //
 // 链路：v.kuaishou.com/JJYSn5HT → v.m.chenzhongtech.com/fw/photo/3x2qw55sgce69uq
@@ -1358,53 +1233,6 @@ async function fetchDouyin(url, shareText) {
 //    靠「先找 `"caption"`，再先后找一个能包住它的 `{`」定位（见 enclosingJson）。
 // ✅ 快手**有视频直链** —— 同一个 JSON 里的 `mainMvUrls[].url`，
 //    实测能下（HTTP 206 / video/mp4 / 2.1MB）。
-async function fetchKuaishou(url) {
-  let target = url;
-  if (/^v\.kuaishou\.com$/i.test(hostOf(url))) target = await resolveShort(url);
-
-  const html = await getText(target, { 'User-Agent': MOBILE_UA });
-  const at = html.indexOf('"caption"');
-  if (at < 0) return null;
-
-  const box = enclosingJson(html, at + 5);
-  if (!box) return null;
-
-  let o;
-  try { o = JSON.parse(box.raw); } catch { return null; }
-  if (!o || (!o.caption && !o.photoId)) return null;
-
-  const firstUrl = (v) => {
-    const arr = Array.isArray(v) ? v : [v];
-    for (const x of arr) {
-      const u = typeof x === 'string' ? x : (x && (x.url || x.cdn)) || '';
-      if (/^https?:/.test(u)) return u;
-    }
-    return '';
-  };
-
-  // ⚠️ 直链带签名参数（pkey），**有时效**，拿到就得马上下载，别缓存
-  const mv = (Array.isArray(o.mainMvUrls) ? o.mainMvUrls : []).map((x) => x && (x.url || x.cdn)).filter(Boolean);
-  // 优先非 hd 档（hd 体积大，容易撞 30MB 上限）
-  const videoUrl = mv.find((u) => !/\/hd\d*\.mp4/.test(u)) || mv[0] || '';
-
-  const sec = Math.round((Number(o.duration) || 0) / 1000);
-  return {
-    platform: 'kuaishou',
-    id: String(o.photoId || ''),
-    title: String(o.caption || '').trim(),
-    author: o.userName || '',
-    pubdate: fmtDate(o.timestamp ? new Date(Number(o.timestamp)).toISOString() : ''),
-    durationSec: sec,
-    duration: fmtDuration(sec),
-    cover: firstUrl(o.coverUrls) || firstUrl(o.webpCoverUrls),
-    like: Number(o.likeCount) || 0,
-    view: Number(o.viewCount) || 0,
-    comment: Number(o.commentCount) || 0,
-    htmlUrl: o.photoId ? `https://www.kuaishou.com/short-video/${o.photoId}` : target,
-    _mvUrl: videoUrl,      // 仅供 getKuaishouVideoUrl 用，不进卡片
-  };
-}
-
 // ---------- 快手视频直链（P2 用）----------
 // 和 B站不同：快手的直链**就在解析时已经拿到了**，不用再发一次请求。
 // 但签名有时效，所以必须在解析完的**几秒内**下载完。
@@ -1427,8 +1255,6 @@ const ZWSP = '\u200B';
 function renderCard(info) {
   if (!info) return null;
   if (info.platform === 'github') return renderGithub(info);
-  if (info.platform === 'douyin') return renderDouyin(info);
-  if (info.platform === 'kuaishou') return renderKuaishou(info);
   return renderBilibili(info);
 }
 
@@ -1455,68 +1281,6 @@ function renderShortVideo(v, brand, siteName) {
 
   lines.push(`[🔗 在 ${brand} 打开](${v.htmlUrl})`);
   return lines.join(ZWSP + '\n');
-}
-
-function renderDouyin(v) {
-  // 🆕 无水印直链（2026-10-09）：用 Markdown 链接给出，和卡片其他链接风格一致，
-  //    点开就能看/存（比糊一条几百字符的裸 URL 清爽得多）。
-  //
-  // 🔴 2026-10-12 修：这里原来贴的是 `v.playUrl`（CDN 直链 `*.douyinvod.com`）——
-  //    抖音现在给 CDN 加了防盗链，**不带 `Referer: https://www.douyin.com/` 就是 403**，
-  //    而用户在 QQ 里点开是浏览器直连、带不上我们的 Referer ⇒ 点开只有一个 403 页
-  //    （用户当天反馈「抖音返回的卡片的直链是 403，bz 和 ks 正常」）。
-  //    ⇒ 改成贴 `v.shareUrl`（抖音官方播放接口），实测裸访问 302 → 206 video/mp4，点开就能播。
-  //    ⚠️ 老教训（2026-10-09 B站那次）又应验了一遍：**"我们能下"不等于"用户能打开"**，
-  //       产出给终端用户点的 URL 之前，必须按用户的访问方式（无 Referer / 无 UA）再测一次。
-  const directLines = [];
-  if (v.shareUrl) directLines.push(`[🎬 无水印视频直链](${v.shareUrl})`);
-
-  // ⚠️ 图文的图片链接（`*.douyinpic.com`）**我还没按"裸访问"验过**（这次只验了视频）。
-  //    如果用户反馈图文原图打不开，按同一套办法处理（很可能也加了防盗链）。
-  if (v.images && v.images.length) {
-    const picks = v.images.slice(0, 3).map((u, i) => `[原图${i + 1}](${u})`);
-    directLines.push(`🖼 图文共 ${v.images.length} 张　${picks.join('　')}`);
-  }
-
-  // 🆕 图文（note）：平台不提供封面/时长/点赞，卡片只能给"作者 + 分享文案里的正文"，
-  //    并且**如实说明**这不是抓来的内容（不装成完整预览）。
-  //    ⚠️ 但现在能走无头浏览器拿到 images 了 —— 拿到就 normal 渲染，不再标"partial"。
-  if (v.kind === 'note') {
-    const lines = [`# ${mdEsc(cut(v.title, 40))}`];
-    if (v.cover) lines.push(`![封面](${v.cover})`);
-    if (v.author) lines.push(`**作者**：${mdEsc(v.author)}　**类型**：图文`);
-    if (v.partial) lines.push('📷 图文作品（抖音不提供图文页数据，标题取自分享文案）');
-    if (directLines.length) lines.push(...directLines);
-    lines.push(`[🔗 在 抖音 打开](${v.htmlUrl})`);
-    return lines.join(ZWSP + '\n');
-  }
-
-  const card = renderShortVideo(v, '抖音', '抖音');
-  if (!directLines.length) return card;
-  return card + ZWSP + '\n' + directLines.join(ZWSP + '\n');
-}
-
-function renderKuaishou(v) {
-  const card = renderShortVideo(v, '快手', '快手');
-
-  // 🆕 2026-10-09：快手直链**可以像抖音一样直接贴在卡片里**。
-  //    实测（服务器上做过对照）：快手 CDN `*.kwimgs.com` 直链
-  //      · 不带 Referer → HTTP 200 video/mp4   ✅
-  //      · 带自己的 UA/Referer → HTTP 200      ✅
-  //    ⇒ 用户从 QQ 里直接点开就能下。
-  //
-  // 🔴 而 **B站不行**（所以 renderBilibili 特意不贴直链）：
-  //    B站 CDN `upos-*.bilivideo.com` **强制校验 Referer** ——
-  //      · 不带 Referer → HTTP **403**
-  //      · 带 Referer   → HTTP 200
-  //    用户在 QQ 里点开是浏览器直连，带不上 bilibili 的 Referer，拿到的一定是 403。
-  //    要做就得在服务器上挂中转代理，55MB 视频走 3M 带宽不划算 —— 不做。
-  //
-  // ⚠️ 直链是解析阶段顺手带出来的（`_mvUrl`，下划线=内部字段），不额外发请求。
-  // ⚠️ 措辞用"视频直链"而**不是**"无水印直链"：快手这条源**是否无水印我没有抽帧验证过**，
-  //    不写没验过的断言（抖音那行写"无水印"是因为我抽帧看过画面）。
-  if (!v._mvUrl) return card;
-  return card + ZWSP + '\n' + `[🎬 视频直链](${v._mvUrl})`;
 }
 
 function renderBilibili(b) {
@@ -1549,17 +1313,29 @@ function renderBilibili(b) {
 }
 
 function renderGithub(g) {
-  const lines = [];
-  lines.push(`# ${mdEsc(g.fullName)}`);
-  // 预览图放标题下面（和 B站卡片一致）。GitHub 的 OG 图是 1200×600 = 2:1，所以用 #600px #300px
-  if (g.ogImage) lines.push(`![仓库预览 #600px #300px](${g.ogImage})`);
-  if (g.desc) lines.push(`> ${mdEsc(cut(g.desc, 100))}`);
-  lines.push(`**作者**：${mdEsc(g.owner)}${g.language ? `　**语言**：${mdEsc(g.language)}` : ''}`);
-  lines.push(`**Star**：${fmtNum(g.stars)}　**Fork**：${fmtNum(g.forks)}　**Issue**：${g.issues}`);
-  lines.push(`**创建**：${g.created}　**最近推送**：${g.pushed}${g.license ? `　**许可**：${g.license}` : ''}`);
-  if (g.topics?.length) lines.push(`**标签** ${g.topics.map(mdEsc).join(' / ')}`);
-  lines.push(`[🔗 在 GitHub 打开](${g.htmlUrl})`);
-  return lines.join(ZWSP + '\n');
+  // 🆕 2026-12-04 用户：「GitHub 解析仅保留图片，下面的文案多是多对图片的重复说明」
+  //   ⇒ 卡片里**只放预览图**（标题/描述/作者/Star/创建/标签/打开链接那些全砍掉）。
+  //   没图的时候留一行打开链接兜底 —— 否则卡片是空字符串，会被"空内容"拦掉发不出去。
+  if (!g.ogImage) return `[🔗 在 GitHub 打开](${g.htmlUrl})`;
+  return `![仓库预览 #600px #300px](${g.ogImage})`;
+}
+
+// 🆕 2026-12-04 用户：「卡片底部加三个按钮：点击、进入、仓库，全部链接到仓库地址」
+//   · 三个都是**跳转按钮**（action.type=0），不经过我们服务端、不需要回调、不占主动消息配额
+//   · 结构照抄 qqinfo.js 里已经线上验证过的 menuKeyboard（同一套 render_data/action 形状）
+function githubKeyboard(g) {
+  const url = String(g?.htmlUrl || '');
+  if (!url) return null;
+  const mk = (id, label) => ({
+    id,
+    render_data: { label, visited_label: label, style: 1 },
+    action: { type: 0, permission: { type: 2 }, data: url, unsupport_tips: '请升级手机QQ后重试' },
+  });
+  return {
+    content: {
+      rows: [{ buttons: [mk('1', '点击'), mk('2', '进入'), mk('3', '仓库')] }],
+    },
+  };
 }
 
 // ---------- B站视频直链（P2 用）----------
@@ -1615,8 +1391,6 @@ async function parse(link, msgText) {
   let info = null;
   if (link.platform === 'github') info = await fetchGithub(link.url);
   else if (link.platform === 'bilibili') info = await fetchBilibili(link.url);
-  else if (link.platform === 'douyin') info = await fetchDouyin(link.url, msgText);
-  else if (link.platform === 'kuaishou') info = await fetchKuaishou(link.url);
   if (!info) return null;
 
   // 封面的**真实**尺寸 → 决定卡片里图片框的比例（竖屏别被压扁）
@@ -1646,6 +1420,7 @@ module.exports = {
   linkAllowed,
   markLink,
   renderCard,
+  githubKeyboard,
   getBilibiliVideoUrl,
   getKuaishouVideoUrl,
   extractUrls,
@@ -1678,7 +1453,6 @@ module.exports = {
   _fixIso: fixIso,
   _fmtDate: fmtDate,
   // 🆕 抖音图文（note）那套：分享文案解析 + 视频/图文判定
-  _parseDouyinShareText: parseDouyinShareText,
   _douyinTargetOf: douyinTargetOf,
   // 🆕 B站「小程序卡片」反查（2026-10-08）
   bilibiliCard,

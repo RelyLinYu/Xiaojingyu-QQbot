@@ -231,7 +231,7 @@ function importFromJson(parsed, opt) {
     if (seen.has(k)) continue;
     seen.add(k);
     out.push(e);
-    if (out.length >= 5000) break;
+    if (out.length >= 10000) break;   // 上限放到 1 万：AstrBot 自带的词库就 6792 条，5000 会截断
   }
   if (!out.length) return { ok: false, why: '一条都没解析出来（格式对不上？）' };
   // 导入前先留一份完整备份（用户随时能改文件重导）

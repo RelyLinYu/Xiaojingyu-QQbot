@@ -157,34 +157,25 @@ function remove(id) {
   return { ok: true };
 }
 
-// 🆕 2026-10-23 自动采集入库（用户：「让bot自己加」）
-//   · 只存「短语 + 一句话含义」，**不存接法** ⇒ 注入时只当"群里常这么说"的背景，不当台词；
-//   · 已经存在（手动或自动）就不覆盖手动条目，只给自动条目刷新次数。
-function addAuto({ phrase, meaning, count, speakers, unknown }) {
-  const p = String(phrase || '').trim();
-  const m = String(meaning || '').trim();
-  // 🆕 2026-10-27 用户：「梗库不更新，还不如最初的采集机制」⇒ 改回**频次为准**：
-  //    模型给不出确定含义时也允许入库（unknown=true），含义留空，提示里写"具体含义不详"。
-  //    代码保证的是"这个词真的被多个人反复说过"，含义只是加分项。
-  if (!p) return { ok: false, why: '缺短语' };
-  if (!m && !unknown) return { ok: false, why: '缺短语或释义' };
+// 🆕 2026-12-04 面板手动新增（用户改口径：梗库恢复增删改查）
+//   与 add() 的区别：**接法允许为空** —— 导入来的词条大多只有释义（当背景知识用），
+//   手动补一条时也不该逼用户写"怎么接"。触发词必填。
+function addEntry({ trigger, meaning, reply, when }) {
+  const triggers = splitTriggers(trigger);
+  if (!triggers.length) return { ok: false, why: '触发词不能为空' };
+  if (triggers.some((t) => t.length > 40)) return { ok: false, why: '触发词太长（每条 ≤40 字）' };
+  const m = String(meaning || '').trim().slice(0, 120);
+  const rp = String(reply || '').trim().slice(0, 200);
+  const w = String(when || '').trim().slice(0, 80);
+  if (!m && !rp) return { ok: false, why: '释义和接法至少要填一个' };
   const items = load();
-  const dup = items.find((x) => (x.triggers || []).some((t) => String(t) === p));
-  if (dup) {
-    if (dup.origin === 'auto') {
-      if (m) dup.meaning = m;                     // 有释义才覆盖，没释义别把原来的擦掉
-      dup.count = Math.max(Number(dup.count) || 0, Number(count) || 0);
-      dup.ts = Date.now();
-      save(items);
-    }
-    return { ok: false, why: '已存在' };
-  }
-  if (items.length >= 500) return { ok: false, why: '梗库满了（500）' };
+  const have = new Set();
+  for (const it of items) for (const t of (it.triggers || [])) have.add(String(t).toLowerCase());
+  if (triggers.some((t) => have.has(t.toLowerCase()))) return { ok: false, why: '这个触发词已经有了' };
   const rec = {
     id: 'm' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
-    triggers: [p], reply: '', meaning: m,
-    origin: 'auto', count: Number(count) || 0, speakers: Number(speakers) || 0,
-    when: '', fixed: false, echo: false, enabled: true, ts: Date.now(),
+    triggers, reply: rp, meaning: m, origin: 'manual',
+    count: 0, speakers: 0, when: w, fixed: false, echo: false, enabled: true, ts: Date.now(),
   };
   save([rec].concat(items));
   return { ok: true, item: rec };
@@ -272,4 +263,4 @@ function echoReply(text) {
 
 // ⚠️ save 也导出：tools/meme-sync.js（导入模式）要用它做"原子写 + 备份"，
 //    别再自己写一份 fs 逻辑 —— 那样备份/原子性迟早漂移成两套。
-module.exports = { FILE, list, add, addAuto, update, toggle, remove, hint, echoReply, splitTriggers, save, _reset: () => saveRaw([]) };
+module.exports = { FILE, list, add, addEntry, update, toggle, remove, hint, echoReply, splitTriggers, save, _reset: () => saveRaw([]) };

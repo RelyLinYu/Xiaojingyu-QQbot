@@ -156,6 +156,7 @@ SSH 端口: 22
 | `BUDGET_DAILY_YUAN` | `3` | 每天最多花多少钱 |
 | `BUDGET_TOTAL_YUAN` | `50` | 累计最多花多少钱 |
 | `AI_REPLY_MODEL` | `deepseek-flash` | 换成 `deepseek-v4-pro` 更贵更聪明 |
+| `OUTBOX_TOKEN` | 空（不开这个接口） | 给手机客户端拉「机器人已发消息」的口令，对应 `GET /outbox?since=<毫秒>`（`Authorization: Bearer <token>`）。留空时这条路由直接 404 |
 
 选 A（服务器）时，**必须再要这 4 项**（缺一不可，别只问凭证就开装）：**服务器 IP、SSH 端口、SSH 用户名、登录方式（密码 / 私钥路径）**；顺便问一句是否已装 Node 22。
 > 🔴 很多 agent 会只问"appid/secret/apikey"就开干，然后发现连不上服务器又回头问 —— 这一问必须**紧跟在"选服务器"之后**，而不是等装到一半才想起。

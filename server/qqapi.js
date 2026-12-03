@@ -11,7 +11,75 @@
 const cfg = require('./config');
 const { getAccessToken } = require('./auth');
 
+// ⚠️ 用 nodeFs / nodePath 这种带前缀的名字，别用 fs / path：
+//   index.js 顶层的 "path" 会被线上自愈补丁插入同名声明撞车（已宕机过一次），
+//   这里保持同一纪律，免得哪天这段被搬进 index。
+const nodeFs = require('node:fs');
+const nodePath = require('node:path');
+
 const msgSeq = new Map();      // msg_id -> { n, updatedAt }
+
+// ============================================================
+//  🆕 2026-10-30：已发消息回传（outbox）
+//
+//  为什么需要：QQ 官方网关**只推用户发给机器人的事件**，机器人自己发的消息
+//  不推给任何客户端，平台也没有历史消息查询接口。所以手机客户端（官机客户端）
+//  想看到"机器人刚才说了什么"，只能由服务器把**自己发出去的**记下来让它拉。
+//
+//  记录点为什么放在这里：本项目所有出站消息（群/私聊 × 文本/markdown/富媒体）
+//  都收口到 postMessage() → postOnce()，在唯一的成功出口记一次就全覆盖了，
+//  不用去每个业务分支里加，也就不会"漏了某一类"。
+//
+//  落盘：data/outbox.jsonl，一行一条（重启不丢）；只留最近 800 条。
+// ============================================================
+const OUTBOX_APP_DIR = process.env.APP_DIR || __dirname;
+const OUTBOX_FILE = nodePath.join(OUTBOX_APP_DIR, 'data', 'outbox.jsonl');
+const OUTBOX_KEEP = 800;
+
+// 从发送 URL 里取会话键（openid，不是 QQ 号）
+//   https://api.bot.qq.com/v2/groups/<group_openid>/messages  → group:<openid>
+//   https://api.bot.qq.com/v2/users/<user_openid>/messages    → c2c:<openid>
+function outboxKey(url) {
+  const m = /\/v2\/(groups|users)\/([^/?#]+)\/messages/.exec(String(url || ''));
+  if (!m) return null;
+  return (m[1] === 'groups' ? 'group:' : 'c2c:') + m[2];
+}
+
+// 消息正文：markdown 取 markdown.content、富媒体给占位（客户端要文字）
+function outboxText(body) {
+  if (body.msg_type === 2) return String(body.markdown?.content || '[markdown]');
+  if (body.msg_type === 7) return '[媒体消息]';
+  return String(body.content || '');
+}
+
+function outboxTrim() {
+  try {
+    const st = nodeFs.statSync(OUTBOX_FILE);
+    if (st.size < 512 * 1024) return;           // 不到 512KB 不管它
+    const lines = nodeFs.readFileSync(OUTBOX_FILE, 'utf8').split('\n').filter(Boolean);
+    if (lines.length <= OUTBOX_KEEP) return;
+    nodeFs.writeFileSync(OUTBOX_FILE, lines.slice(-OUTBOX_KEEP).join('\n') + '\n', 'utf8');
+  } catch { /* 裁剪失败不影响发送 */ }
+}
+
+// ⚠️ 记录失败绝不能影响"消息已经发出去了"这个事实 —— 所以整段 try 包住、只打日志。
+function recordOutbox(url, body) {
+  try {
+    const key = outboxKey(url);
+    if (!key) return;
+    const item = {
+      id: Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 6),
+      conversationKey: key,
+      text: outboxText(body),
+      at: Date.now(),                            // 必须是**毫秒**（客户端按毫秒算 since）
+    };
+    nodeFs.mkdirSync(nodePath.dirname(OUTBOX_FILE), { recursive: true });
+    nodeFs.appendFileSync(OUTBOX_FILE, JSON.stringify(item) + '\n', 'utf8');
+    outboxTrim();
+  } catch (e) {
+    console.error('[outbox] 记录失败（不影响发送）: ' + (e && e.message));
+  }
+}
 
 // ---------- 被动回复序号 ----------
 // 官方：相同 msg_id + msg_seq 重复发送会失败（40054005 消息被去重）
@@ -102,6 +170,7 @@ async function postMessage(url, body, label) {
     await new Promise((r) => setTimeout(r, 1500));
     const again = await postOnce(url, body, label);
     if (again.ok) {
+      recordOutbox(url, body);
       console.log(`[send:${label}] ✓（重试成功）${describe(body)}`);
       return again.json;
     }
@@ -113,6 +182,7 @@ async function postMessage(url, body, label) {
     return null;
   }
 
+  recordOutbox(url, body);
   console.log(`[send:${label}] ✓${describe(body)}`);
   return last.json;
 }
@@ -179,8 +249,13 @@ async function sendPrivateMessage(userOpenid, content, replyToMsgId, quoteRefId)
 // ⚠️ 官方明确（2026/04/23 起）：**单聊/群聊的自定义 Markdown 对所有机器人开放，无需申请模板**。
 //    别和"markdown 模版消息"（要 custom_template_id）搞混 —— 那个才要申请。
 // 语法是 QQ 自己的方言，见 docs/项目文档.md；长文本折行要用零宽空格，不能用 \n。
-async function sendGroupMarkdown(groupOpenid, markdown, replyToMsgId) {
+// 🆕 2026-12-02：多一个 `keyboard` 参数（消息按钮，挂在 markdown 底部）。
+//   官方文档：按钮不是独立消息类型，是 markdown 消息的可选字段；
+//   自定义按钮结构 `{content:{rows:[{buttons:[...]}]}}`，最多 5 行 × 每行 5 个。
+//   不传就完全保持原来的行为（向后兼容，老调用点不用改）。
+async function sendGroupMarkdown(groupOpenid, markdown, replyToMsgId, keyboard) {
   const body = { msg_type: 2, markdown: { content: markdown } };
+  if (keyboard) body.keyboard = keyboard;
   if (replyToMsgId) {
     body.msg_id = replyToMsgId;
     body.msg_seq = nextSeq(replyToMsgId);
@@ -188,8 +263,9 @@ async function sendGroupMarkdown(groupOpenid, markdown, replyToMsgId) {
   return postMessage(`https://api.bot.qq.com/v2/groups/${groupOpenid}/messages`, body, 'group-md');
 }
 
-async function sendPrivateMarkdown(userOpenid, markdown, replyToMsgId) {
+async function sendPrivateMarkdown(userOpenid, markdown, replyToMsgId, keyboard) {
   const body = { msg_type: 2, markdown: { content: markdown } };
+  if (keyboard) body.keyboard = keyboard;
   if (replyToMsgId) {
     body.msg_id = replyToMsgId;
     body.msg_seq = nextSeq(replyToMsgId);

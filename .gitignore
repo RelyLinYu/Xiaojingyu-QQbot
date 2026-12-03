@@ -87,3 +87,10 @@ promo/onetake/*.render.json
 promo/onetake/_*.png
 promo/onetake/sheet*.png
 promo/archive-v1/v1-film.mp4
+
+# ---- 🔴 「权限级 / 个人级」功能模块（2026-12-04 定稿）----
+# 这些只在私有部署里存在，公开仓库不含；index.js / commands.js 已做容错加载。
+server/joinreq.js
+server/qqinfo.js
+server/ledger.js
+server/sticker.js

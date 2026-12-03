@@ -85,13 +85,7 @@ const SPEC = {
   // 🆕 2026-10-18 用户需求：「在后台给投稿功能加个开关，关闭后 #tg 当正常聊天消息处理，不算指令」
   //    · runtime（settings.json）⇒ 改完**立即生效**，不用重启；
   //    · 关掉后 index.js 会跳过投稿分支，并让 `#tg` 不被当成"别人的指令"静默 ⇒ 走正常聊天。
-  submitEnabled: {
-    type: 'runtime', key: 'submitEnabled', label: '群友投稿 #tg', def: 1,
-    options: [
-      { value: 1, label: '开（#tg 当投稿指令）' },
-      { value: 0, label: '关（#tg 当普通聊天）' },
-    ],
-  },
+
   // 🆕 2026-10-22 用户要求：「面板里加一个插嘴开关，关闭后无@不插嘴」
   //    · runtime ⇒ 改完**立即生效**，不用重启；
   //    · 关掉后在 L0 直接拦掉"没 @ 的全部消息"（关键词命中 / 抽样命中都不算数）；
@@ -121,9 +115,7 @@ const SPEC = {
     ],
   },
   // 🆕 2026-10-23 用户：「加一个投稿冷却时间自定义」/「加一个群友要图的自定义冷却」
-  submitCooldownMin: {
-    type: 'runtime', key: 'submitCooldownMin', label: '投稿冷却（分钟，0=不限）', def: 5, min: 0, max: 1440, int: true,
-  },
+
   imgCooldownSec: {
     type: 'runtime', key: 'imgCooldownSec', label: '群友要图冷却（秒，0=不限）', def: 180, min: 0, max: 86400, int: true,
   },

@@ -18,7 +18,7 @@ const qqmedia = require('./qqmedia');
 const emotion = require('./emotion');   // 🆕 情绪观察器（只观察、不注入，见 config.policy.emotionObserve）
 const commands = require('./commands'); // 🆕 群内指令（#cd 菜单 —— 0 次模型调用）
 const repeat = require('./repeat');     // 🆕 连续两条一样的消息 → 复读（0 次模型调用，见 repeat.js）
-const submit = require('./submit');     // 🆕 群友投稿表情包（#tg + 引用一张图 → 进图库待确认，见 submit.js）
+// ⛔ 2026-12-04 用户：「删除 #tg 功能，仅支持从后台加入新的图片」⇒ submit.js 已整文件删除
 
 // ============================================================
 //  🆕 2026-10-13：**引用消息必须标出"这句话是谁说的"**（用户报的真实 bug）
@@ -237,12 +237,6 @@ async function handleEvent(type, d) {
     return;   // 🛑 处理完就结束，不走下面任何流程
   }
 
-  // 🆕 2026-10-18 投稿开关（面板可改、立即生效）：
-  //   · 开着：#tg 走投稿分支；
-  //   · 关掉：#tg **不投稿、也不当外站指令静默**，原样交给正常聊天（用户明确要求）。
-  const submitOn = Number(require('./settings').num('submitEnabled', 1)) !== 0;
-  const isTgMsg = isGroup && !d.author?.bot && submit.isCommand(String(d.content || ''));
-  if (isTgMsg && !submitOn) console.log('  ├ 📥 投稿已关 → #tg 当普通聊天处理');
 
   // 3.7 🆕 群内指令：`#cd`（菜单）
   //
@@ -336,32 +330,6 @@ async function handleEvent(type, d) {
     }
   }
 
-  // 3.9 🆕 2026-10-15 群友**投稿表情包**（`#tg` + 引用一张图）—— 用户需求
-  //
-  // 🔴 位置：**识图之前、链接解析之前**。三条理由：
-  //    · 它要的不是"看图说话"，而是**图片字节**（进图库待确认）⇒ 不该先花一次识图钱；
-  //    · `#tg` 是**我们自己**的指令，必须赶在 `commands.looksForeign()` 之前认掉
-  //      （否则"井号开头的英文指令"那条规则会把它当别家 bot 的指令静默掉）；
-  //    · 它自己的冷却/入库逻辑都在 `submit.js`，这里只负责"发那句话"。
-  //
-  // ⚠️ 三种返回，别搞混：
-  //    · `null`        → 不是 `#tg`，原样往下走；
-  //    · `{silent:true}`→ 是 `#tg` 但**格式不对 / 下载失败** ⇒ 一个字都不回（用户明确要求）；
-  //    · `{text}`      → 要回一句（投稿成功 / 重复 / 冷却中 剩余 N 分钟 / 我们这边存不下）。
-  if (isTgMsg && submitOn) {
-    try {
-      const r = await submit.handle(scope, d, { log: (m) => console.log(`  ├ 📥 ${m}`) });
-      if (r && r.text) {
-        const ok = await sendGroupMessage(openid, r.text, d.id);
-        console.log(`  └ 📥 ${ok ? '✓ 已回复' : '✗ 回复失败'}：${r.text}`);
-      } else {
-        console.log(`  └ 📥 ${(r && r.why) || '格式不对'}（不回）`);
-      }
-      return;   // 🛑 投稿这一支走完就结束：不进识图 / 链接 / L0 / L1 / L2
-    } catch (e) {
-      console.warn(`  ├ 📥 投稿处理异常（已忽略，继续正常流程）: ${e.message || e}`);
-    }
-  }
 
   // 4.4 🆕 识图（2026-09-22）：把图片/表情包变成一句可读的话
   //
