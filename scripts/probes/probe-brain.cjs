@@ -299,6 +299,22 @@ function atMsg(text, author) {
       !JSON.stringify(cfg.policy).includes('assistantMode') && !JSON.stringify(cfg.policy).includes('ovo'));
   }
 
+  // ============================================================
+  u.group('⑫ ASCII 自家指令不能被当"别人的指令"静默（2026-12-04 真 bug）');
+  // ============================================================
+  {
+    // 用户报「#op 无消息返回」：`looksForeign` 把 /^[#＃][A-Za-z0-9_-]/ 一律当外站指令
+    // ⇒ 纯 ASCII 的自家指令必须登记，否则"发了没反应、日志里只留一行别人的指令"。
+    const cmds = u.req('commands.js');
+    u.eq('#op 是我们自己的指令', cmds.looksForeign('#op'), '');
+    u.eq('#st all 也是', cmds.looksForeign('#st all'), '');
+    u.eq('#js 视频链接 也是', cmds.looksForeign('#js https://b23.tv/x'), '');
+    u.eq('#cd 菜单 也是', cmds.looksForeign('#cd'), '');
+    u.eq('中文指令 #禁 不受影响', cmds.looksForeign('#禁 @某人 1h'), '');
+    u.ok('没登记的外部指令仍算别人的（#ban）',
+      cmds.looksForeign('#ban 123') !== '', cmds.looksForeign('#ban 123'));
+  }
+
   u.done();
 })().catch((e) => {
   u.ok('探针本身没崩', false, (e && e.stack) || String(e));

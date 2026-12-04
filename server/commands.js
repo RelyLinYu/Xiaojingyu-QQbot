@@ -207,6 +207,11 @@ function isOurCommand(raw) {
   //   `try { require('./submit').isCommand(s) }` 是纯空转（每次都抛 + catch 吞），已删。
   // 🆕 2026-12-02 `#查Q` 也归我们 —— 少了这句它会被 looksForeign 当成"别家的指令"静默掉
   try { if (qqinfo().isCommand(s)) return true; } catch { /* 读不到就算了 */ }
+  // 🔴 2026-12-04 修（用户报「#op 无消息返回」）：`looksForeign` 会把 `/^[#＃][A-Za-z0-9_-]/`
+  //   一律当"别的机器人指令"静默掉 ⇒ **纯 ASCII 的自家指令必须在这里登记**，否则永远不回。
+  //   中文指令（#禁/#解/#踢）不受影响 —— 那条正则只吃 ASCII。
+  //   ⚠️ 以后再加 ASCII 指令（#xx）时，必须同时加进这一行，否则症状是"发了没反应、日志只剩一行别人的指令"。
+  if (/^[#＃](?:op|st|js)(?=$|[\s,，。.!！?？~～:：])/i.test(s)) return true;
   return false;
 }
 

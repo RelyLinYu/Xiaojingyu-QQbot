@@ -277,9 +277,12 @@ async function handleEvent(type, d) {
     }
     if (cmd) {
       console.log('  ├ 📋 群内指令【#cd 菜单】文字回复');
+      // 🔴 2026-12-04 修（用户报「#查q 只带图片，3 个按钮没了」）：
+      //   指令的 `keyboard`（#查Q 的 主页/空间/头像 三颗按钮、#cd 菜单按钮）**必须传下去**——
+      //   原来只传 text，qqinfo.build / renderMenuKeyboard 产出的 keyboard 被整条丢弃。
       const ok = isGroup
-        ? await sendGroupMarkdown(openid, cmd.text, d.id)
-        : await sendPrivateMarkdown(openid, cmd.text, d.id);
+        ? await sendGroupMarkdown(openid, cmd.text, d.id, cmd.keyboard)
+        : await sendPrivateMarkdown(openid, cmd.text, d.id, cmd.keyboard);
       console.log(`  └ 📋 ${ok ? '✓ 已回复' : '✗ 回复失败'}（markdown）`);
       return;   // 🛑 指令走完就结束，不进上下文、不进 L0/L1/L2
     }
