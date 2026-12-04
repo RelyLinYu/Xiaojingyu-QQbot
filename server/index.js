@@ -247,6 +247,26 @@ async function handleEvent(type, d) {
   // 1. 原始事件先落盘。阶段 B 就是靠翻它看清字段的
   logEvent(type, d);
 
+  // 🆕 2026-12-02 入群申请 / 按钮回调（**不是消息事件**，必须在下面那道过滤之前处理）
+  //   · GROUP_JOIN_REQUEST：有人申请入群（机器人是群管理员才收得到，Intent 1<<24）
+  //   · INTERACTION_CREATE：群里点了带回调的按钮（要先回应，否则客户端一直转圈，Intent 1<<26）
+  //
+  // 🔴 2026-12-04：这段接线**在 12-03 22:20→22:45 之间被某次覆盖弄丢过**，
+  //   表现是"进群监控没了"（用户来问才发现）。用户报的话是「进群监控是不是被你搞没了」。
+  //   ⇒ 公开仓库没有 joinreq.js，所以这里按"模块不存在就静默跳过"写；
+  //      以后动这份 index.js 时必须先清点：**joinreq / admin / sticker / deer 四族接线都在不在**。
+  if (type === 'GROUP_JOIN_REQUEST' || type === 'INTERACTION_CREATE') {
+    try {
+      await require('./joinreq').handle({ type, d, log: (m) => console.log(m) });
+    } catch (e) {
+      // 公开仓库没有 joinreq.js ⇒ MODULE_NOT_FOUND 是正常的，别刷日志
+      if (!e || e.code !== 'MODULE_NOT_FOUND') {
+        console.warn(`  ├ 🚪 入群申请处理异常（已忽略）: ${(e && e.message) || e}`);
+      }
+    }
+    return;
+  }
+
   // 2. 只处理消息类事件
   const GROUP_EVENTS = ['GROUP_MESSAGE_CREATE', 'GROUP_AT_MESSAGE_CREATE'];
   const isGroup = GROUP_EVENTS.includes(type);
