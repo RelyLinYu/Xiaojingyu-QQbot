@@ -262,7 +262,21 @@ async function handleEvent(type, d) {
     //    再决定"关机时放不放它过去" —— 放行了才调 `build()` 真干活。
     //    ⚠️ 必须用 `match()` 而不是 `build()` 来做这个判断：`build()` 会真的去干活
     //       （取图 / 发网络请求），关机时不该白花这个力气。
-    const rawContent = String(d.content || '');
+    const rawContentRaw = String(d.content || '');
+    // 🔴 2026-12-04 修（用户报「点 #cd 的按钮会自动带一个 @机器人 #功能，结果被当成聊天」）：
+    //   键盘按钮点下去时 QQ 会在正文前补一个 @机器人（占位符 <@openid> 或手打 @名字），
+    //   于是 `^[#＃]` 系的指令正则全都匹配不上 ⇒ 掉给模型当聊天。
+    //   ⇒ 进入指令判定**之前**统一剁掉开头的 @（最多 3 层，防 `<@x> <@y> #cd`）。
+    const stripLeadingAt = (str) => {
+      let t = String(str || '');
+      for (let i = 0; i < 3; i++) {
+        const n = t.replace(/^\s*(<@!?[^>\s]+>|@[^\s@]{1,24})\s*/, '');
+        if (n === t) break;
+        t = n;
+      }
+      return t;
+    };
+    const rawContent = stripLeadingAt(rawContentRaw);
     const hit = d.author?.bot ? null : await commands.match(rawContent, scope, d, (m) => console.log(`  ├ 📋 ${m}`));
     if (!power.isOn(scope) && hit && !commands.allowedWhenOff(hit.kind, (cfg.policy.commands || {}).commandsWhenOff)) {
       console.log(`  ├ ⏻ 已关机：指令【${hit.kind}】按策略 commandsWhenOff=`
@@ -285,6 +299,68 @@ async function handleEvent(type, d) {
         : await sendPrivateMarkdown(openid, cmd.text, d.id, cmd.keyboard);
       console.log(`  └ 📋 ${ok ? '✓ 已回复' : '✗ 回复失败'}（markdown）`);
       return;   // 🛑 指令走完就结束，不进上下文、不进 L0/L1/L2
+    }
+
+    // ============================================================
+    // 🔴 2026-12-04 补回**丢失的两族接线**（用户报「#st all 和 #op 还是没返回」）
+    //
+    //   现象：`#st all` / `#op` 发出去，机器人回一句 "#st all？" —— 那是**模型在聊天**，
+    //        说明指令没被认领，掉进了正常对话。
+    //   根因：`admin.handle(...)` 与 `sticker.parse(...)` 的调用点**在 index.js 里整段不见了**
+    //        （与 2026-10-24「index.js 被整份覆盖导致 #st 接线丢」是同一类事故）。
+    //   ⇒ 这里按"读不到模块就跳过"补回（公开仓库里没有 admin.js / sticker.js，自然跳过）。
+    // ============================================================
+    if (String(rawContentRaw || '').trim()) {
+      // ① 管理员：`#op` / `#禁` / `#解` / `#踢`（内部自己判身份：主人 + 机器人管理员）
+      try {
+        const admin = require('./admin');
+        if (await admin.handle({ d, isGroup, groupOpenid: openid, log: (m) => console.log('  ├ ' + m) })) return;
+      } catch (e) {
+        if (!/Cannot find module/.test(String(e && e.message))) {
+          console.warn(`  ├ 🛡️ 管理员指令处理异常（已忽略）: ${(e && e.message) || e}`);
+        }
+      }
+
+      // ② 表情包：`#st all`（模板大全图）/ `#st <模板> [QQ号] [文案]`
+      try {
+        const st = sticker.parse(rawContent);
+        if (st) {
+          if (st.wall) {
+            const files = sticker.wallFiles();
+            if (!files || !files.length) {
+              const t = '# 🎨 表情大全' + String.fromCharCode(10) + '服务器上还没有大全图（跑一次 tools/make-wall.cjs）。';
+              const ok2 = isGroup ? await sendGroupMarkdown(openid, t, d.id) : await sendPrivateMarkdown(openid, t, d.id);
+              console.log(`  └ 🎨 大全图不存在 → 回一句提示 ${ok2 ? '✓' : '✗'}`);
+              return;
+            }
+            await sendStickerWall(d, openid, isGroup, { files });
+            return;
+          }
+          const rr = await sticker.resolve(st.template, (m) => console.log(`  ├ 🎨 ${m}`));
+          if (rr && rr.ok) {
+            await sendStickerImage(d, openid, isGroup, { entry: rr.entry, qq: st.qq, texts: st.texts || [] }, scope);
+            return;
+          }
+          // 认不出来 / 对应多个：必须说话（用户 2026-10-11 定的规矩）
+          let t;
+          if (rr && rr.ambiguous) {
+            const names = rr.ambiguous.slice(0, 6).map((e) => `${e.name}(#${e.id})`).join(' / ');
+            t = '# 🎨 表情包' + String.fromCharCode(10) + '对应好几个模板，说具体点：' + names;
+          } else if (rr && rr.byId) {
+            t = '# 🎨 表情包' + String.fromCharCode(10) + '没有这个编号，发 `#st all` 看模板大全图。';
+          } else {
+            t = '# 🎨 表情包' + String.fromCharCode(10) + '没找到这个模板'
+              + (st.template ? ('「' + st.template + '」') : '') + '，发 `#st all` 看模板大全图。';
+          }
+          const ok3 = isGroup ? await sendGroupMarkdown(openid, t, d.id) : await sendPrivateMarkdown(openid, t, d.id);
+          console.log(`  └ 🎨 没认出来 → 回一句提示 ${ok3 ? '✓' : '✗'}`);
+          return;
+        }
+      } catch (e) {
+        if (!/Cannot find module/.test(String(e && e.message))) {
+          console.warn(`  ├ 🎨 表情包处理异常（已忽略）: ${(e && e.message) || e}`);
+        }
+      }
     }
   } catch (e) {
     // 指令出问题**绝不能影响正常聊天** —— 打一行日志继续往下走
