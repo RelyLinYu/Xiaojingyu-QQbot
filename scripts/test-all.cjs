@@ -33,6 +33,7 @@ const PROBES = [
   ['probe-memes.cjs', '梗库'],
   ['probe-imglib.cjs', '图库'],
   ['probe-caps.cjs', '能力声明/缺能力提示'],
+  ['probe-deer.cjs', '鹿日历'],
   ['probe-send.cjs', '发送队列/频控/outbox'],
   ['probe-panel.cjs', '面板'],
 ];

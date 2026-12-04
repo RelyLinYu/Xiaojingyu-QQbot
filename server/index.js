@@ -179,6 +179,70 @@ function splitAllowed() {
   } catch { return true; }   // 查不到就照常拆（别因为统计问题改变说话方式）
 }
 
+// ============================================================
+//  🦌 2026-12-04 鹿日历（用户要的"刷鹿出月历图"）
+//
+//  口径（用户 8 条）：群共享、每群独立；一只 🦌 就记一次；单日封顶显示 999+；
+//  日历 7 列做全；**图上纯文字「鹿」**；只做鹿；群级 60 秒冷却；鹿 1 次也打勾。
+//
+//  为什么把渲染放 python：Pillow 画中文 + 圆角卡片是现成的（qqcard.py 同一套字体），
+//  用 node 自绘要引入图像库（本项目零依赖），不值当。
+//  ⚠️ 失败**必须有群内可见反馈**（项目铁律：内部记录不算反馈），否则群友以为坏了。
+// ============================================================
+async function sendDeerCalendar(d, openid, isGroup, scope) {
+  const { execFile } = require('node:child_process');
+  const nodeFs2 = require('node:fs');
+  const nodePath2 = require('node:path');
+  const nodeOs = require('node:os');
+  const deerMod = require('./deer');
+
+  const say = async (text) => {
+    const ok = isGroup ? await sendGroupMarkdown(openid, text, d.id) : await sendPrivateMarkdown(openid, text, d.id);
+    console.log(`  └ 🦌 ${ok ? '✓ 已回提示' : '✗ 提示没发出去'}：${String(text).replace(/\n/g, ' / ').slice(0, 80)}`);
+    return ok;
+  };
+
+  const stamp = Date.now() + '-' + Math.floor(Math.random() * 1e6);
+  const tmpJson = nodePath2.join(nodeOs.tmpdir(), 'deer-' + stamp + '.json');
+  const tmpPng = nodePath2.join(nodeOs.tmpdir(), 'deer-' + stamp + '.png');
+  try {
+    const payload = deerMod.renderPayload(scope, '本群');
+    nodeFs2.writeFileSync(tmpJson, JSON.stringify(payload), 'utf8');
+
+    const dc = (cfg.policy || {}).deer || {};
+    const py = String(dc.python || '/opt/meme-api/.venv/bin/python');
+    const script = String(dc.script || nodePath2.join(__dirname, 'tools', 'deercal.py'));
+    if (!nodeFs2.existsSync(script)) throw new Error('找不到画图脚本 ' + script);
+
+    await new Promise((resolve, reject) => {
+      execFile(py, [script, '--json', JSON.stringify(payload), '--out', tmpPng],
+        { timeout: 20000, maxBuffer: 2 * 1024 * 1024 },
+        (err, stdout, stderr) => {
+          if (err) return reject(new Error((err.message || '') + ' ' + String(stderr || '').slice(0, 200)));
+          resolve(stdout);
+        });
+    });
+
+    const buf = nodeFs2.readFileSync(tmpPng);
+    const fileInfo = await qqmedia.uploadMedia(isGroup ? 'groups' : 'users', openid, buf,
+      'deer-cal.png', 1, (m) => console.log(`  ├ 🦌 ${m}`));
+    const ok = isGroup
+      ? await sendGroupMedia(openid, fileInfo, d.id)
+      : await sendPrivateMedia(openid, fileInfo, d.id);
+    console.log(ok
+      ? `  └ 🦌 ✓ 已发鹿日历（${(buf.length / 1024).toFixed(0)}KB · 本月 ${payload.totalDays} 天 / ${payload.totalTimes} 次）`
+      : '  └ 🦌 ✗ 日历图发送失败（看上面的 err_code）');
+    return ok;
+  } catch (e) {
+    console.error('  ├ 🦌 鹿日历生成失败:', (e && e.message) || e);
+    await say('# 🦌 鹿日历\n图没生成出来（' + ((e && e.message) || '未知原因').slice(0, 60) + '），等会儿再试。');
+    return false;
+  } finally {
+    try { nodeFs2.unlinkSync(tmpJson); } catch { /* 忽略 */ }
+    try { nodeFs2.unlinkSync(tmpPng); } catch { /* 忽略 */ }
+  }
+}
+
 async function handleEvent(type, d) {
   // 1. 原始事件先落盘。阶段 B 就是靠翻它看清字段的
   logEvent(type, d);
@@ -322,6 +386,9 @@ async function handleEvent(type, d) {
       }
 
       // ② 表情包：`#st all`（模板大全图）/ `#st <模板> [QQ号] [文案]`
+      // ⚠️ 公开仓库没有 sticker.js ⇒ 这里必须先判断模块在不在，
+      //    否则 `sticker.parse` 会抛 ReferenceError（每次消息都往日志里灌一条 warn）。
+      if (typeof sticker !== 'undefined') {
       try {
         const st = sticker.parse(rawContent);
         if (st) {
@@ -361,6 +428,35 @@ async function handleEvent(type, d) {
           console.warn(`  ├ 🎨 表情包处理异常（已忽略）: ${(e && e.message) || e}`);
         }
       }
+      }   // ← typeof sticker 判空结束
+    }
+
+    // ============================================================
+    //  🦌 2026-12-04 鹿日历：消息里出现 🦌（一只就够）→ 记账；群级 60 秒才出一张图
+    //
+    //  ⚠️ 冷却期内**照常计数**，只是不出图 —— 用户第 7 条（"共享发图冷却 60s"）说的就是这个：
+    //     不这么做的话有人连刷 20 条会连出 20 张图。
+    // ============================================================
+    try {
+      const deerMod = require('./deer');
+      const deerN = deerMod.countDeer(rawContentRaw);
+      if (deerN > 0) {
+        let rec = null;
+        try {
+          rec = deerMod.add(scope, deerN);
+        } catch (e) {
+          console.error('  ├ 🦌 记账失败（不影响回话）:', (e && e.message) || e);
+        }
+        const canSend = deerMod.cooldownOk(scope);
+        if (canSend) {
+          await sendDeerCalendar(d, openid, isGroup, scope);
+        } else {
+          console.log(`  └ 🦌 记了 ${deerN} 次（今日 ${rec ? rec.totalOfDay : '?'} 次）；冷却中，先不出图`);
+        }
+        return;   // 🛑 鹿这条消息到此为止：不进上下文、不花钱
+      }
+    } catch (e) {
+      console.warn(`  ├ 🦌 鹿日历异常（已忽略）: ${(e && e.message) || e}`);
     }
   } catch (e) {
     // 指令出问题**绝不能影响正常聊天** —— 打一行日志继续往下走
