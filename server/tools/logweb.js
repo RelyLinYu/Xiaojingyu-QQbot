@@ -1042,12 +1042,11 @@ const server = http.createServer(async (req, res) => {
     const budget = budgetState();
     const power = powerState();
     const events = recentEvents(30);
-    // 🆕 对话卡片：日志窗口放大到 1500 行、**每个会话最多 60 条**（2026-10-06 按用户要求提高）
-    //    原来只取 400 行 + 总共 40 条 ⇒ 活跃群把额度吃光，别的群只剩几条。
-    const convos = buildConvos(await journalLines(1500), { max: 400, perScope: 60 });
+    // 🆕 2026-12-06 「对话」页已删除 ⇒ 不再为它拼 convos：
+    //    原来这里每次请求都要多读 1500 行日志再分组，塞进响应占 66%（实测 89.8KB/197 条），页面根本不显示。
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
     res.end(JSON.stringify({
-      log, service, budget, power, events, convos,
+      log, service, budget, power, events,
       settings: fillPersonaForPanel(settings.snapshot()),   // 🆕 可改参数（密钥只给掩码；人设框填上当前生效的人设）
       vision: visionState(),                  // 🆕 今日识图用量（额度区那张「今日识图 / 上限 N 张」）
       disk: diskState(),                      // 🆕 磁盘/日志水位（只读，越线标黄；2026-10-14）
