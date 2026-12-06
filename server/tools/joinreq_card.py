@@ -5,14 +5,16 @@
 由线上私有模块 `joinreq.js` 调用（**joinreq.js 不进公开仓库**，这个画图脚本进仓库，
 方便以后调样式）。调用形态：
     python3 joinreq_card.py --json '<payload>' --out /tmp/jr.png
-stdout 打 JSON：{"ok":true,"w":760,"h":..}（js 侧拿 w/h 写进 markdown 的 ![](#w #h)）
+stdout 打 JSON：{"ok":true,"w":740,"h":..}（js 侧拿 w/h 写进 markdown 的 ![](#w #h)）
 
-为什么用图：用户 2026-12-05 要求「把进群监控的文字信息转成图片形式，保留同意/拒绝按钮」。
-🔴 官方限制：**按钮只能挂 markdown 消息底部**，所以只能是
+为什么用图：用户 2026-12-05「把进群监控的文字信息转成图片形式，保留同意/拒绝按钮」。
+🔴 官方限制：**按钮只能挂 markdown 消息底部** ⇒ 只能是
    「markdown 正文里塞一张 qqbot-media:// 图」+ keyboard，而不是发纯图消息。
 
-设计沿用项目 UI 规范：白卡 + 细描边 + 大圆角；深蓝灰文字 + 一个强调色 #3576B3；
-不用渐变、不用彩色卡边；字号只用 4 档（26 标题 / 18 正文 / 16 标签 / 13 提示）。
+🎨 风格（2026-12-06 用户：「能不能做成和下面那种同风格的，而且你现在做这个是字太小了」）：
+   **完全对齐 `#cd/#op` 那张菜单图**（`_srv/ark-joingroup/gen_menu_img.py`）——
+   同宽 740、同深色卡片、同亮蓝标题、字号整体上调（标题 34 / 值 30 / 正文 26 / 标签 24 / 提示 20），
+   左侧一条 6px 亮蓝竖条，贴 QQ 深色聊天气泡。
 """
 import argparse
 import json
@@ -27,15 +29,21 @@ CJK_CANDIDATES = [
     ('C:/Windows/Fonts/simhei.ttf', 'C:/Windows/Fonts/simsun.ttc'),
 ]
 
-BG = (255, 255, 255)
-INK = (27, 42, 58)
-INK2 = (91, 107, 127)
-INK3 = (139, 155, 176)
-LINE = (215, 226, 239)
-ACCENT = (53, 118, 179)
+# 与菜单图同一套配色（改这里就等于同时改两张图的气质）
+BG = (18, 22, 28)
+CARD = (23, 29, 37)
+BORDER = (43, 55, 67)
+ACCENT = (76, 154, 255)
+TEXT = (222, 232, 241)
+MUTED = (138, 152, 166)
+VALUE_STRONG = (127, 179, 255)
 
-W = 760
-PAD = 40
+W = 740
+PAD = 34
+HEAD = 76          # 标题区高度（与菜单图一致）
+LH = 56            # 一行的高度
+LABEL_W = 150      # 标签列宽（值统一从这里开始）
+BAR_W = 6          # 左侧亮蓝竖条
 
 
 def font(size, bold=False):
@@ -67,17 +75,9 @@ def wrap(d, text, f, maxw):
     return out or ['']
 
 
-def rounded_card(w, h, radius=24):
-    S = 4
-    img = Image.new('RGBA', (w * S, h * S), (0, 0, 0, 0))
-    d = ImageDraw.Draw(img)
-    d.rounded_rectangle([0, 0, w * S - 1, h * S - 1], radius=radius * S, fill=BG + (255,), outline=LINE + (255,), width=S)
-    return img.resize((w, h), Image.LANCZOS)
-
-
 def build(p):
     name = str(p.get('name') or '未知用户')
-    rows = []          # (标签, 值, 是否强调)
+    rows = []          # (标签, 值, 是否用亮蓝强调)
     if p.get('applyAt'):
         rows.append(('申请时间', str(p['applyAt']).replace('T', ' ')[:19], False))
     if p.get('source'):
@@ -92,55 +92,44 @@ def build(p):
     if p.get('isBot'):
         rows.append(('注意', '这是机器人账号', True))
 
-    f_title = font(26, True)
-    f_name = font(22, True)
-    f_label = font(16)
-    f_body = font(18)
-    f_note = font(13)
+    f_title = font(34, True)
+    f_name = font(30, True)
+    f_label = font(24)
+    f_body = font(26)
+    f_note = font(20)
 
     maxw = W - PAD * 2
-    # 先量高度：用一张临时图量文字
     tmp = ImageDraw.Draw(Image.new('RGB', (W, 10)))
-    # 标签列对齐：所有值从同一个 x 开始（不然每行参差，看着像没排版）
-    labels = ['申请人：'] + [f'{r[0]}：' for r in rows]
-    label_w = max(int(tmp.textlength(s, font=f_label)) for s in labels) + 10
     body_lines = []
     for label, val, strong in rows:
-        wrapped = wrap(tmp, val, f_body, maxw - label_w)
-        body_lines.append((label + '：', wrapped, strong))
-    # 申请人也可能很长（昵称），先折行再算高度，否则会溢出卡片
-    name_lines = wrap(tmp, name, f_name, maxw - label_w)
+        body_lines.append((label, wrap(tmp, val, f_body, maxw - LABEL_W), strong))
+    name_lines = wrap(tmp, name, f_name, maxw - LABEL_W)
 
-    h = PAD + 40 + 12                    # 标题区
-    h += len(name_lines) * 32 + 10       # 申请人（可能多行）
+    h = HEAD + 12
+    h += len(name_lines) * LH
     for _, wrapped, _ in body_lines:
-        h += len(wrapped) * 28 + 10
-    h += 16 + 22 + PAD - 12              # 底部提示
+        h += len(wrapped) * LH
+    h += 24 + 34 + 16          # 空隙 + 底部提示 + 下边距
 
-    img = rounded_card(W, h)
-    d = ImageDraw.Draw(img)
+    im = Image.new('RGB', (W, h), BG)
+    d = ImageDraw.Draw(im)
+    d.rounded_rectangle([0, 0, W - 1, h - 1], radius=20, fill=CARD, outline=BORDER, width=2)
+    d.rounded_rectangle([0, 0, BAR_W, h - 1], radius=0, fill=ACCENT)
 
-    # 标题 + 强调色竖条
-    d.rounded_rectangle([PAD, PAD + 4, PAD + 4, PAD + 32], radius=2, fill=ACCENT + (255,))
-    d.text((PAD + 16, PAD), '入群申请', font=f_title, fill=INK)
+    d.text((PAD, 26), '入群申请', font=f_title, fill=ACCENT)
 
-    y = PAD + 40 + 12
-    d.text((PAD, y), '申请人：', font=f_label, fill=INK3)
+    y = HEAD + 12
+    d.text((PAD, y + 4), '申请人', font=f_label, fill=MUTED)
     for ln in name_lines:
-        d.text((PAD + label_w, y - 3), ln, font=f_name, fill=INK)
-        y += 32
-    y += 10
-
+        d.text((PAD + LABEL_W, y), ln, font=f_name, fill=TEXT)
+        y += LH
     for label, wrapped, strong in body_lines:
-        # 标签固定列宽，值统一从 PAD+label_w 开始（多行也对齐）
-        d.text((PAD, y), label, font=f_label, fill=INK3)
+        d.text((PAD, y + 4), label, font=f_label, fill=MUTED)
         for ln in wrapped:
-            d.text((PAD + label_w, y - 2), ln, font=f_body, fill=(ACCENT if strong else INK2))
-            y += 28
-        y += 10
-
-    d.text((PAD, h - PAD - 6), '点下面的「同意」或「拒绝」即可审批', font=f_note, fill=INK3)
-    return img
+            d.text((PAD + LABEL_W, y + 2), ln, font=f_body, fill=(VALUE_STRONG if strong else TEXT))
+            y += LH
+    d.text((PAD, h - 46), '点下面的「同意」或「拒绝」即可审批', font=f_note, fill=MUTED)
+    return im
 
 
 def main():
@@ -150,7 +139,7 @@ def main():
     a = ap.parse_args()
     payload = json.loads(a.json) if a.json.strip().startswith('{') else {}
     img = build(payload)
-    img.convert('RGB').save(a.out, 'PNG', optimize=True)
+    img.save(a.out, 'PNG', optimize=True)
     print(json.dumps({'ok': True, 'w': img.width, 'h': img.height}))
 
 
