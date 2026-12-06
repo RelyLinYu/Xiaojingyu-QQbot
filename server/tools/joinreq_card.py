@@ -29,16 +29,18 @@ CJK_CANDIDATES = [
     ('C:/Windows/Fonts/simhei.ttf', 'C:/Windows/Fonts/simsun.ttc'),
 ]
 
-# 与菜单图同一套配色，但**标签/正文提亮过**：
-# 用户 2026-12-06「浅色字体颜色太淡还是看不清」⇒ 标签 138,152,166 → 188,201,216，
-# 正文 222,232,241 → 240,246,252，命中深色底上对比度明显更高（手机上不再发灰）。
+# 配色 = **直接照搬 `#op` 菜单图**（用户 2026-12-06「改成#op那种蓝色」）：
+#   #op 图里就三档色：亮蓝标题 (76,154,255) · 命令蓝 (127,179,255) · 描述白 (222,232,241)
+#   映射到这张卡：标题=亮蓝，**所有值=命令蓝**（相当于 #op 的命令列），标签=白（相当于描述列）。
+#   这样既和 #op 同构，标签又是白的高对比度（13.7:1），不会再"发灰看不清"。
 BG = (18, 22, 28)
 CARD = (23, 29, 37)
-BORDER = (50, 63, 76)
+BORDER = (43, 55, 67)
 ACCENT = (76, 154, 255)
-TEXT = (240, 246, 252)
-MUTED = (188, 201, 216)
-VALUE_STRONG = (140, 192, 255)
+TEXT = (222, 232, 241)          # 标签（同 #op 的描述列白）
+MUTED = (222, 232, 241)         # 标签统一用白，小字也不发灰
+VALUE_CMD = (127, 179, 255)     # 值列 = #op 的命令蓝
+VALUE_STRONG = (150, 196, 255)  # 强调值（验证消息/安全提示）比命令蓝再亮一档
 
 W = 740
 PAD = 34
@@ -123,14 +125,14 @@ def build(p):
     y = HEAD + 12
     d.text((PAD, y + 4), '申请人', font=f_label, fill=MUTED)
     for ln in name_lines:
-        d.text((PAD + LABEL_W, y), ln, font=f_name, fill=TEXT)
+        d.text((PAD + LABEL_W, y), ln, font=f_name, fill=VALUE_CMD)
         y += LH
     for label, wrapped, strong in body_lines:
         d.text((PAD, y + 4), label, font=f_label, fill=MUTED)
         for ln in wrapped:
-            d.text((PAD + LABEL_W, y + 2), ln, font=f_body, fill=(VALUE_STRONG if strong else TEXT))
+            d.text((PAD + LABEL_W, y + 2), ln, font=f_body, fill=(VALUE_STRONG if strong else VALUE_CMD))
             y += LH
-    d.text((PAD, h - 46), '点下面的「同意」或「拒绝」即可审批', font=f_note, fill=MUTED)
+    d.text((PAD, h - 46), '点下面的「同意」或「拒绝」即可审批', font=f_note, fill=(110, 150, 205))
     return im
 
 
