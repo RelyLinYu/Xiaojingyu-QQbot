@@ -37,10 +37,13 @@ BG = (18, 22, 28)
 CARD = (23, 29, 37)
 BORDER = (43, 55, 67)
 ACCENT = (76, 154, 255)
-TEXT = (222, 232, 241)          # 标签（同 #op 的描述列白）
-MUTED = (222, 232, 241)         # 标签统一用白，小字也不发灰
-VALUE_CMD = (127, 179, 255)     # 值列 = #op 的命令蓝
-VALUE_STRONG = (150, 196, 255)  # 强调值（验证消息/安全提示）比命令蓝再亮一档
+# 🔵 2026-12-06 用户：「把申请人/申请时间这一列的字体颜色改成 #op 同款蓝色，
+#    同一行后面具体信息的文字保持原来的白色不变」⇒ **标签列=命令蓝、值列=白**（与上一版互换）。
+LABEL = (127, 179, 255)         # 标签列（申请人/申请时间/来源…）= #op 那条命令蓝
+TEXT = (222, 232, 241)          # 值列 = 白
+VALUE_CMD = TEXT                # 值（兼容旧名）
+VALUE_STRONG = TEXT             # 强调值也保持白（用户要求"后面具体信息保持原来的白色"）
+MUTED = LABEL                   # 标签统一用蓝
 
 W = 740
 PAD = 34
@@ -113,7 +116,7 @@ def build(p):
     h += len(name_lines) * LH
     for _, wrapped, _ in body_lines:
         h += len(wrapped) * LH
-    h += 24 + 34 + 16          # 空隙 + 底部提示 + 下边距
+    h += 24 + 18               # 🆕 底部小提示已删（用户 2026-12-06 要求），只留下边距，不留空行
 
     im = Image.new('RGB', (W, h), BG)
     d = ImageDraw.Draw(im)
@@ -125,14 +128,13 @@ def build(p):
     y = HEAD + 12
     d.text((PAD, y + 4), '申请人', font=f_label, fill=MUTED)
     for ln in name_lines:
-        d.text((PAD + LABEL_W, y), ln, font=f_name, fill=VALUE_CMD)
+        d.text((PAD + LABEL_W, y), ln, font=f_name, fill=TEXT)
         y += LH
     for label, wrapped, strong in body_lines:
         d.text((PAD, y + 4), label, font=f_label, fill=MUTED)
         for ln in wrapped:
             d.text((PAD + LABEL_W, y + 2), ln, font=f_body, fill=(VALUE_STRONG if strong else VALUE_CMD))
             y += LH
-    d.text((PAD, h - 46), '点下面的「同意」或「拒绝」即可审批', font=f_note, fill=(110, 150, 205))
     return im
 
 
