@@ -607,7 +607,6 @@ const PAGE = (opts) => `<!doctype html>
      ⚠️ 千万别写成通配的 [data-page]{display:none} —— body 自身也带 data-page，会把整页藏掉 */
   main > [data-page] { display:none; }
   body[data-page="overview"] main > [data-page="overview"],
-  body[data-page="chat"]     main > [data-page="chat"],
   body[data-page="settings"] main > [data-page="settings"],
   /* 🔴 2026-10-13 踩坑（用户截图：图库页一片空白）：这段是**白名单**，
      加一个新页签必须同时**在这里补一行** + 补 <section data-page="xxx"> + 补 logweb 的 ALLOWED，
@@ -1298,7 +1297,6 @@ const PAGE = (opts) => `<!doctype html>
      🔴 仍然**只覆写样式**：JS 生成的结构、id、data-* 与事件一个都不动。 */
 
   /* —— 对话页 —— */
-  #convos .gcard { margin-bottom:18px; }
   .gcard > summary { padding:14px 18px; }
   .gtitle { font-size:15px; }
   .gedit { padding:10px 18px; gap:8px; align-items:center; }
@@ -1666,10 +1664,6 @@ const PAGE = (opts) => `<!doctype html>
       <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="7" height="7" rx="2"/><rect x="13.5" y="13.5" width="7" height="7" rx="2"/></svg>
       <span class="rlbl">概览</span>
     </a>
-    <a href="#" data-tab="chat" title="对话" aria-label="对话">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 11.8a7.7 7.7 0 0 1-7.7 7.7H8.6L4.2 22v-4.6a7.7 7.7 0 1 1 16.3-5.6Z"/><path d="M8.5 10.5h7M8.5 14h4.5"/></svg>
-      <span class="rlbl">对话</span>
-    </a>
     <p class="railSeg">内容</p>
     <a href="#" data-tab="imglib" title="图库" aria-label="图库">
       <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="3"/><circle cx="9" cy="10" r="1.6"/><path d="m4.6 17.2 4.7-4.2 3.1 2.8 2.6-2.4 4.4 4"/></svg>
@@ -1863,9 +1857,6 @@ const PAGE = (opts) => `<!doctype html>
     </div>
   </section>
 
-  <section data-page="chat">
-    <div id="convos"></div>
-  </section>
 
   <!-- 🆕 2026-10-13 图库（用户需求：后台单开一个界面，一次传多张 → AI 逐张给理解 → 我确认后才入库 → bot 在合适情景自己发）
        🔴 三条规矩沿用项目既有约定：
@@ -2227,7 +2218,6 @@ async function load(){
   // 差太多就是"骨架 150 高、内容 95 高"⇒ 加载完页面往上抽一下（CLS），所以必须贴着真值给。
   skBegin('budget', 95, 5, 'cards');
   skBegin('settings', 420, 8);
-  skBegin('convos', 300, 5);
   try {
     const r = await fetch('/api/state?p=' + encodeURIComponent(P));
     if (!r.ok) throw new Error('服务器返回 ' + r.status + (r.status === 401 ? '（密码不对或 cookie 过期）' : ''));
@@ -2257,15 +2247,12 @@ async function load(){
     try { await skEnd('settings', function () { renderSettings(j.settings); }); }
     catch (e) { setErr('设置渲染失败：' + e.message); }
     try { refreshExampleHint(); } catch (e) { /* 示范还没加载完也不影响别的 */ }
-    try { await skEnd('convos', function () { renderGroups(j.convos, j.power); }); }
-    catch (e) { setErr('对话渲染失败：' + e.message); }
     try { document.getElementById('log').textContent = j.log || '(空)'; } catch (e) {}
     // 🆕 2026-11-28 C 冷色版式：概览页两块新内容（最近消息 / 运行状态）
     try { renderRecent(j.events); } catch (e) { setErr('最近消息渲染失败：' + e.message); }
     try { renderRuntime(j); } catch (e) { setErr('运行状态渲染失败：' + e.message); }
     if (_build) _build.textContent = 'v' + (j.build || '?');
-    const n = (j.convos || []).length;
-    if (_upd) _upd.textContent = '更新 ' + new Date().toLocaleTimeString('zh-CN') + (n ? '' : '（0 条对话）');
+    if (_upd) _upd.textContent = '更新 ' + new Date().toLocaleTimeString('zh-CN');
   } catch (err) {
     skAbort();                                  // ⚠️ 取数失败必须收掉骨架，否则页面永远停在骨架上
     setErr('取数据失败：' + err.message);
@@ -2566,123 +2553,6 @@ async function setPower(on){
   if (j.ok) SFX.ok(); else SFX.err();
   toast(j.ok ? ('✅ 已' + (on?'开机':'关机') + '（几秒内生效）') : ('❌ ' + (j.why||'失败')));
   setTimeout(()=>load(), 2500);
-}
-
-// 🔴 一个会话（群/私聊）= 一张卡：群信息只出现一次（卡片顶部），下面是这个群的所有消息。
-//    （用户 2026-10-05 纠正：每条消息各带一个编辑框"很奇怪而且占地方"。）
-// 🆕 2026-10-18：对话页每个群卡片上的"本群开关机"。
-//   卡片里用下标（而不是把 scope 拼进 onclick）避免引号/特殊字符出问题。
-let GP_SCOPES = [];
-async function toggleGroup(ev, gi, want){
-  if (ev) { ev.preventDefault(); ev.stopPropagation(); }
-  const scope = GP_SCOPES[gi];
-  if (!scope) { toast('认不出这个群的 scope'); return; }
-  try {
-    const r = await fetch('/api/power/group?p=' + encodeURIComponent(P), {
-      method:'POST', headers:{'Content-Type':'application/json'},
-      body: JSON.stringify({ scope: scope, on: want }),
-    });
-    const j = await r.json();
-    if (!j.ok) { toast('❌ ' + (j.why || '保存失败')); return; }
-    toast(want ? '✅ 本群已开机' : '✅ 本群已关机');
-    load();
-  } catch (e) { toast('❌ 请求失败：' + e.message); }
-}
-
-function renderGroups(list, power){
-  const el = document.getElementById('convos');
-  if (!list || !list.length) { el.innerHTML = '<div class="card"><span>最近没有对话（日志里没解析到 [群]/[私聊] 行）</span></div>'; return; }
-
-  // 按 scope 归组，保持"最先出现的会话排最前"（跟列表顺序一致 = 时间倒序）
-  const groups = [];
-  const idx = new Map();
-  for (const c of list) {
-    let g = idx.get(c.scope);
-    if (!g) {
-      g = { scope:c.scope, kind:c.kind, name:c.groupName,
-            groupNo:c.groupNo || '', realId:c.realId || '', msgs:[] };
-      idx.set(c.scope, g); groups.push(g);
-    }
-    g.msgs.push(c);
-  }
-
-  // 🆕 2026-10-18：卡片按钮用下标找 scope（避免把 scope 拼进 onclick 的引号里）
-  GP_SCOPES = groups.map((g) => g.scope);
-
-  el.innerHTML = groups.map((g, gi) => {    const isPriv = g.kind === 'private';
-    const nameVal = /未命名/.test(g.name || '') ? '' : (g.name || '');
-    // 🆕 2026-10-18：本群开关机状态（有单独设置听单独设置，否则跟全局）
-    const pw = power || {};
-    const og = (pw.groups && g.scope && typeof pw.groups[g.scope] === 'object') ? pw.groups[g.scope].on : null;
-    const eff = (typeof og === 'boolean') ? og : (pw.on !== false);
-    const pwBtn = isPriv ? '' : '<button class="sm ' + (eff ? 'danger' : 'primary') + '"' +
-      ' onclick="toggleGroup(event,' + gi + ',' + (eff ? 'false' : 'true') + ')" type="button">' +
-      (eff ? '关本群' : '开本群') + '</button>';
-    // 卡片标题栏 + 编辑区，塞进 summary 里（点击标题就能收起/展开，跟"原始日志"一个交互）
-    const sum = '<summary>' +
-        '<span class="gtitle">' + esc(g.name || '未命名') + '</span>' +
-        '<span class="tag">' + (isPriv ? '私聊' : '群') + '</span>' +
-        '<span class="cnt">' + g.msgs.length + (isPriv ? ' 条（私聊最多 60）' : ' 条（每群最多 60）') + '</span>' +
-        pwBtn +
-      '</summary>';
-    // ⚠️ 编辑框放在 summary **外面** —— 否则点输入框会连带收起卡片
-    // ① 群内码：**只读**（用户说"那串乱码对我没啥用，非要写就固定在群昵称旁边或下面独占一行"）
-    // ② 输入框：默认空缺，**专门用来填你要看的群号**
-    // 🆕 2026-10-23 私聊卡不该提示"群号"（用户截图：私聊卡里写着"群号（自己填…"）
-    const noPh = isPriv ? 'QQ 号（自己填，方便你认）' : '群号（自己填，方便你认）';
-    const edit = '<div class="gedit">' +
-        '<input type="text" placeholder="' + (isPriv ? '备注名（可手改）' : '群名（可手改）') + '" value="' + esc(nameVal) + '" data-g="' + gi + '" data-f="name">' +
-        '<input type="text" placeholder="' + noPh + '" value="' + esc(g.groupNo || '') + '" data-g="' + gi + '" data-f="no">' +
-        '<button class="sm" onclick="saveGroup(' + gi + ')" type="button">保存</button>' +
-      '</div>' +
-      (isPriv ? '' : '<div class="gcode">群内码 ' + esc(g.realId || '（认不出）') + '</div>');
-
-    // 🔴 卡内排序（2026-10-06 用户要求反过来）：
-    //    原话「**卡片内消息排序方式从上到下是从早到晚，但是这样每次刷新消息都会出现在卡片最下面了，
-    //    要去翻，不合理，排序反一下**」⇒ 现在**最新在上**（后端已按此顺序给，直接用不 reverse）。
-    //    ⚠️ 每会话 60 条的上限已在**后端按真实群号裁好**，这里不再截断（避免"上面写 60、实际 40"）。
-    const msgs = g.msgs.map((c) => {
-      const q = '<div class="mtop"><span class="who">' + esc(c.who) + '</span>' +
-        '<span class="tm">' + esc(c.time || '') + '</span></div>' +
-        '<div class="txt">' + (esc(c.text) || '<span class="hint" style="margin:0">（非文字消息）</span>') + '</div>';
-      let dec = '';
-      if (c.decision) {
-        const isNo = /^不回/.test(c.decision);
-        dec = '<div class="dec"><span class="tag ' + (isNo?'no':'yes') + '">' + (isNo?'没回':'回了') + '</span>' + esc(c.decision) + '</div>';
-      } else if (!(c.replies && c.replies.length)) {
-        dec = '<div class="dec"><span class="tag no">没回</span>（没触发回复条件）</div>';
-      }
-      const ans = (c.replies && c.replies.length)
-        ? c.replies.map(t => '<div class="ans">' + esc(t) + '</div>').join('') : '';
-      // 🆕 2026-10-07：处理细节（收到图/动图抽帧/视频跳过…）单独一行、淡淡的 ——
-      //    用户问过「都是动图和下载是什么」⇒ ① 从"决策"位置挪出来 ② 已翻成人话
-      const notes = (c.notes && c.notes.length)
-        ? '<div class="note">' + c.notes.map(t => esc(t)).join(' · ') + '</div>' : '';
-      return '<div class="msg">' + q + dec + notes + ans + '</div>';
-    }).join('');
-
-    return '<details class="gcard" open>' + sum + edit + '<div class="msgs">' + msgs + '</div></details>';
-  }).join('');
-
-  // 把分组结果挂到 window 上，保存时按索引取
-  window.__groups = groups;
-}
-
-async function saveGroup(gi){
-  const g = (window.__groups || [])[gi];
-  if (!g) return;
-  const wrap = document.querySelectorAll('.gcard')[gi];
-  if (!wrap) return;
-  const name = (wrap.querySelector('input[data-f=name]').value || '').trim();
-  const no = (wrap.querySelector('input[data-f=no]').value || '').trim();
-  const aliases = {};
-  aliases[g.scope] = { name, no };
-  const r = await fetch('/api/groups?p=' + encodeURIComponent(P), {
-    method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({aliases}),
-  });
-  const j = await r.json();
-  toast(j.ok ? '✅ 已保存' : ('❌ ' + (j.why||'保存失败')));
-  if (j.ok) load();
 }
 
 async function sandboxSend(){

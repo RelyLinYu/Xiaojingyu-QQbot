@@ -1582,7 +1582,7 @@ const server = http.createServer(async (req, res) => {
     // 🆕 2026-10-13：加第 5 页「图库」
     const wantPage = String(url.searchParams.get('page') || 'overview');
     // 2026-11-28：直发页已按用户要求删除，'send' 从白名单移除（老书签/外部链接会落到默认页）
-    const ALLOWED = ['overview', 'chat', 'settings', 'imglib', 'memes', 'raw'];
+    const ALLOWED = ['overview', 'settings', 'imglib', 'memes', 'raw'];
     res.end(PAGE({
       pwd: url.searchParams.get('p') || '',
       page: ALLOWED.includes(wantPage) ? wantPage : 'overview',
