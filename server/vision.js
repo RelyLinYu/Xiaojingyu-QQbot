@@ -440,9 +440,14 @@ function getImageDesc(scope, idx, withinMs) {
 }
 
 // 查这个群最近描述过的图（用于"刚发过图 + 只 @ 了它"）
-function recentImageDesc(scope, withinMs) {
+// 🔴 2026-12-09 用户报障：A @ 了 bot，B 紧跟着发了个表情包，bot 却拿 B 的图当 A 发的图回复。
+//    根因：这里**只按时间判**，不看这张图是谁发的 ⇒ 别人刚发的图会被算到当前这人头上。
+//    `recentImage()` 早就有作者校验（2026-10-16 #tg 把别人图存进图库那次加的），这个函数漏了。
+//    传了 `who` 就必须是这个人自己发的；取不到发送者也算不匹配（宁可漏，别张冠李戴）。
+function recentImageDesc(scope, withinMs, who) {
   const hit = LAST_IMG.get(scope);
   if (!hit) return '';
+  if (who !== undefined && (!who || hit.from !== who)) return '';
   return (Date.now() - hit.ts > withinMs) ? '' : hit.desc;
 }
 

@@ -607,7 +607,7 @@ async function handleEvent(type, d) {
       d.__vision = quoted;
       console.log(`  ├ 🖼 引用的是一条**图片**消息 → 用之前存下的描述：${quoted}`);
     } else if (brain.isMentionOnly(type, d)) {
-      const recent = vision.recentImageDesc(scope, cfg.policy.vision?.recentImageMs ?? 30000);
+      const recent = vision.recentImageDesc(scope, cfg.policy.vision?.recentImageMs ?? 30000, vision.authorIdOf(d));
       if (recent) {
         d.__vision = recent;
         console.log(`  ├ 🖼 本群刚发过图、这句只 @ 了它 → 用那张图的描述：${recent}`);
