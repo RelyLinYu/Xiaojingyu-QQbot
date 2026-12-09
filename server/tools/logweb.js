@@ -1017,7 +1017,7 @@ const server = http.createServer(async (req, res) => {
       };
       const scope = 'sandbox';
       const isAt = /@/.test(text);           // 打个 @ 就当"被 @ 了"，方便试两种情形
-      const gen = await brain.generateReply(scope, fake, '');
+      const gen = await brain.generateReply(scope, fake, '', { isAt: true });   // 试聊＝直接对它说话，别加「不是在跟你说话」那条提示
       console.log('[sandbox] 试聊一句（' + (Date.now() - t0) + 'ms）');
       const segs = (gen && gen.segments && gen.segments.length) ? gen.segments : [(gen && gen.text) || ''];
       res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });

@@ -968,7 +968,7 @@ async function handleEvent(type, d) {
   const kg = await brain.knowledgeGate(askText || '');
   const kgUnknown = kg === 'unknown';
   if (kg !== 'skip') console.log(`  ├ 知识闸：${kg}`);
-  const gen = await brain.generateReply(scope, d, extraNote, { unknown: kgUnknown });
+  const gen = await brain.generateReply(scope, d, extraNote, { unknown: kgUnknown, isAt: l0.isAt, hitKeyword: l0.hitKeyword });
 
   // 7.5 生成阶段才发现预算用尽 —— 同样把理由发出去（**同一套节流**，否则这里有第二条刷屏路径）
   if (gen && gen.budgetStop) {

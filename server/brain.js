@@ -1009,6 +1009,7 @@ async function generateReply(scope, msg, linkNote, opts = {}) {
     // 🆕 2026-10-24 删掉硬拼昵称：身份唯一真源 = 人设（否则换人设后模型两边讨好，
     //    实测会说「我是伊莉莎何雨蒙，也可以叫我蓝色大肥鱼」）。只保留格式约束。
     + String.fromCharCode(10, 10) + '直接说话，不要加昵称前缀，不要任何解释。'
+    + '群里大多数话不是在跟你说话：判断一句话是不是冲你来的，看有没有 @ 你。'
     + unknownNote;
 
   // ⭐ 反重复：把它最近说过的话摆出来，要求换一种说法
@@ -1036,6 +1037,15 @@ async function generateReply(scope, msg, linkNote, opts = {}) {
   const who = withRole
     ? `现在，【${roleLabel(msg)}】${msg.author?.username || '群友'} 说：${extractText(msg)}`
     : `现在，${msg.author?.username || '群友'} 说：${extractText(msg)}`;
+  // 🆕 2026-12-09 用户报障：插嘴时把别人的「你」当成自己（群友说「嘿你这小孩」，它回「我这年纪」）。
+  //    根因：L1 判过"有没有 @ 我"，但那个事实**没传给模型** ⇒ 模型看到"你要接一句"就以为在跟自己说话。
+  //    ⇒ 没 @ 时把事实写明（只加在插口路径上，约 45 token）。
+  const addrNote = (opts.isAt === true) ? '' : (NL2
+    + '【这条不是在跟你说话】没有人 @ 你'
+    + (opts.hitKeyword ? '（只是话里提到了你）' : '')
+    + '。别人说的「你 / 你们 / 小孩」指的是群里其他人，不是你——别把话往自己身上接，'
+    + '也别去否认"我不是小孩/我不是在说你"这种；你要接就评论这件事本身。');
+  if (addrNote) console.log('  ├ 未@：已标注"这条不是在跟你说话"');
   const tail = withRole
     ? `\n\n注意：上面标注的身份决定了你该用哪套规则。你要接一句：`
     : `\n\n你要接一句：`;
@@ -1054,7 +1064,7 @@ async function generateReply(scope, msg, linkNote, opts = {}) {
   const imgHint = buildImgHint(scope, msg, extractText(msg), ctx);
   const user = `【当前时间】${timeStr}\n`
     + `（有人问时间/日期/星期，直接照这个答。别编造，也别说"我又不是时钟"——你知道现在几点。）\n\n`
-    + `群里最近的对话：\n${ctx}\n\n` + who + avoidHint + shazhuNote + linkPart + imgHint + tail;
+    + `群里最近的对话：\n${ctx}\n\n` + who + addrNote + avoidHint + shazhuNote + linkPart + imgHint + tail;
   let r = await callAI(sys, user, cfg.ai.replyModel, cfg.ai.replyMaxTokens, false, cfg.persona.examples,
     null, extractText(msg), 'L2生成');
   // 预算用光时，把"没钱了"的理由原样带回去，由 index.js 发到群里
